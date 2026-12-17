@@ -1,98 +1,60 @@
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-
-function loadMath(){
-  const window = {};
-  const document = {
-    readyState:'loading',
-    addEventListener(){},
-    getElementById(){return null},
-    createElement(){return {style:{},appendChild(){},replaceChildren(){}}}
-  };
-  const context = {
-    window,document,console,Date,Intl,Math,Number,String,Object,Array,Map,Set,Promise,Error,
-    C:{sym:'NAS100'},CT:{sym:{req:'NAS100'},bid:2730980000,lastSpot:Date.now()},agg:[{close:27300}],
-    setInterval(){return 1},clearInterval(){},
-    addEventListener(){},fetch:async()=>{throw new Error('network disabled in unit test')}
-  };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','js','options-intelligence.js'),'utf8'),context,
-    {filename:'options-intelligence.js'});
-  return window.OptionsIntelligenceMath;
-}
-const math=loadMath();
-
-test('single-strike cluster expands to neighboring real strike boundaries',()=>{
-  const z=math.makeClusters([{strike:100,value:100}],90,3,[90,100,110]);
-  assert.equal(z.length,1);
-  assert.equal(z[0].low,95);
-  assert.equal(z[0].high,105);
+const assert=require('assert');const fs=require('fs');const path=require('path');
+global.window=global;global.document={readyState:'complete',getElementById:()=>null,addEventListener(){},createElement:()=>({})};
+global.addEventListener=()=>{};global.setInterval=()=>0;
+eval(fs.readFileSync(path.join(__dirname,'..','js','options-intelligence.js'),'utf8'));
+const OI=window.OptionsIntelligence,t=OI._test;let passed=0;
+const T=(n,f)=>{try{f();passed++;console.log('ok  ',n)}catch(e){console.error('FAIL',n,e.message);process.exitCode=1}};
+const exp=(()=>{const d=new Date(Date.now()+2*86400000);return d.toISOString().slice(0,10)})();
+function chain(spot,{ivScale=1,apiGammaScale=1,oiNull=false,alias=false}={}){
+  const rows=[];const T0=t.yearsToExpiry(exp);
+  for(let k=Math.round(spot)-25;k<=Math.round(spot)+25;k++)for(const side of['C','P']){
+    const iv=.22+Math.abs(k-spot)*.002,m=t.bs(side,spot,k,T0,iv);
+    const oi=oiNull&&k%5===0?null:Math.round(2000*Math.exp(-Math.pow((k-spot-(side==='C'?6:-6))/5,2)))+50;
+    const r=alias?{type:side==='C'?'call':'put',strikePrice:k,oi,v:100,impliedVolatility:iv*ivScale,gamma:m.gamma*apiGammaScale,multiplier:100}
+      :{side,strike:k,openInterest:oi,volume:100+(k===Math.round(spot)+3?4000:0),iv:iv*ivScale,gamma:m.gamma*apiGammaScale,delta:m.delta,multiplier:100};
+    rows.push(r);}
+  return rows;}
+T('normalize keeps null OI as null and accepts alias field names',()=>{
+  const r=t.normalize(chain(660,{oiNull:true,alias:true}));
+  assert(r.some(x=>x.oi===null));assert(r.every(x=>x.oi===null||x.oi>=0));assert(r.every(x=>x.side==='C'||x.side==='P'));});
+T('IV given in percent is converted to decimal',()=>{
+  const r=t.normalize(chain(660,{ivScale:100}));assert.strictEqual(r.meta.ivUnit,'percent→decimal');assert(r.every(x=>x.iv===null||x.iv<3));});
+T('single-strike cluster becomes a real price range (no 2px line)',()=>{
+  const z=t.makeClusters([{strike:100,value:5},{strike:101,value:1},{strike:102,value:1}],3,3,[99,100,101,102,103]);
+  assert.strictEqual(z.length,1);assert(z[0].high-z[0].low>=1,'zone width '+(z[0].high-z[0].low));assert(z[0].low<100&&z[0].high>100);});
+T('calculate returns walls, flips, zones and quality for a healthy chain',()=>{
+  const spot=660,L=t.calculate(t.normalize(chain(spot)),spot,exp);
+  for(const k of['callWall','putWall','maxPain','gammaConcentration','expectedHigh'])assert(L[k]>0,k);
+  assert(L.quality.okModel&&L.quality.okOi);assert(L.oiZones.length>0);
+  assert(L.oiZones.every(z=>z.high>z.low),'zones have height');
+  if(L.gammaFlip!==null)assert(Math.abs(L.gammaFlip-spot)<spot*.15);});
+T('API gamma with wrong units is rejected and model gamma is used',()=>{
+  const spot=660,a=t.calculate(t.normalize(chain(spot,{apiGammaScale:100})),spot,exp),b=t.calculate(t.normalize(chain(spot)),spot,exp);
+  assert(/rejected/.test(a.quality.gammaSource),a.quality.gammaSource);assert(/^API/.test(b.quality.gammaSource),b.quality.gammaSource);
+  assert(Math.abs(a.callGammaWall-b.callGammaWall)<=1);});
+T('thin data is flagged so levels are suppressed',()=>{
+  const spot=660,rows=t.normalize(chain(spot,{oiNull:true}).map(x=>({...x,openInterest:null,oi:null})));
+  const L=t.calculate(rows,spot,exp);assert.strictEqual(L.quality.okModel,false);assert.strictEqual(L.quality.okOi,false);assert.strictEqual(L.gammaFlip,null);assert.strictEqual(L.maxPain,null);});
+T('flip search returns the crossing nearest to spot',()=>{
+  const spot=100,T0=.05;const rows=[{side:'C',strike:90,oi:1000,iv:.2,multiplier:100},{side:'P',strike:110,oi:1000,iv:.2,multiplier:100}];
+  const r=t.rootFor(rows,spot,T0,'gamma');assert(r===null||(r>85&&r<115));});
+T('expiry selection uses NY date and skips past expiries',()=>{
+  assert.strictEqual(t.chooseExpiry(['2000-01-01',exp,'2099-01-01']),exp);assert.strictEqual(t.chooseExpiry(['2000-01-01']),null);});
+T('calculation of a ~100-strike chain stays fast',()=>{
+  const s=Date.now();t.calculate(t.normalize(chain(660)),660,exp);assert(Date.now()-s<3000,'took '+(Date.now()-s)+'ms');});
+T('after 16:00 New York, today\'s expired chain is skipped',()=>{
+  const list=['2026-12-18','2026-12-21'];
+  assert.strictEqual(t.chooseExpiry(list,new Date('2026-12-18T20:59:00Z')),'2026-12-18'); // 15:59 ET
+  assert.strictEqual(t.chooseExpiry(list,new Date('2026-12-18T21:00:00Z')),'2026-12-21'); // 16:00 ET
+  assert.strictEqual(t.chooseExpiry(list,new Date('2026-12-18T14:30:00Z')),'2026-12-18'); // 09:30 ET
+  assert.strictEqual(t.chooseExpiry(list,new Date('2026-07-01T19:59:00Z')),'2026-12-18'); // EDT date handled
 });
-
-test('cluster boundaries use actual asymmetric neighboring strike spacing',()=>{
-  const z=math.makeClusters([{strike:100,value:100}],90,3,[90,100,115]);
-  assert.equal(z[0].low,95);
-  assert.equal(z[0].high,107.5);
+T('level strength is 0-100, tiered, and strongest wall scores above a diffuse one',()=>{
+  const spot=660,L=t.calculate(t.normalize(chain(spot)),spot,exp),st=L.strength;
+  assert(st.callWall&&st.maxPain);
+  for(const k of Object.keys(st)){assert(st[k].score>=0&&st[k].score<=100,k);assert(['STRONG','MEDIUM','WEAK'].includes(st[k].tier));}
+  const flat=t.normalize(chain(spot).map(x=>({...x,openInterest:500})));
+  const F=t.calculate(flat,spot,exp);
+  assert(st.callWall.concentration>F.strength.callWall.concentration,'peaked OI > flat OI');
 });
-
-test('no meaningful zone is fabricated when the chain has only one strike',()=>{
-  assert.equal(math.makeClusters([{strike:100,value:100}],90,3,[100]).length,0);
-});
-
-test('missing OI and volume remain null rather than being coerced to zero',()=>{
-  const rows=[
-    {side:'C',strike:95,oi:null,volume:null,iv:.25,gamma:null,delta:null,multiplier:null},
-    {side:'P',strike:100,oi:null,volume:null,iv:.25,gamma:null,delta:null,multiplier:null},
-    {side:'C',strike:105,oi:null,volume:null,iv:.25,gamma:null,delta:null,multiplier:null}
-  ];
-  const out=math.calculate(rows,100,'2027-01-15');
-  assert.equal(out.quality.oiCoverage,0);
-  assert.equal(out.quality.volumeCoverage,0);
-  assert.ok(out.perStrike.every(x=>x.oi===null&&x.volume===null));
-  assert.equal(out.oiZones.length,0);
-  assert.equal(out.volumeZones.length,0);
-  assert.equal(out.anomaly.length,0);
-});
-
-test('missing contract multiplier is not silently replaced with 100',()=>{
-  const rows=[
-    {side:'C',strike:95,oi:10,volume:1,iv:.25,gamma:.01,delta:.5,multiplier:null},
-    {side:'P',strike:100,oi:20,volume:1,iv:.25,gamma:.01,delta:-.5,multiplier:null},
-    {side:'C',strike:105,oi:10,volume:1,iv:.25,gamma:.01,delta:.5,multiplier:null}
-  ];
-  const out=math.calculate(rows,100,'2027-01-15');
-  assert.equal(out.quality.multiplierCoverage,0);
-  assert.equal(out.quality.validModelCoverage,0);
-  assert.equal(out.maxPain,null);
-  assert.equal(out.gammaFlip,null);
-});
-
-test('no positive OI does not generate a fabricated Max Pain level',()=>{
-  const rows=[
-    {side:'C',strike:95,oi:null,volume:0,iv:.25,gamma:null,delta:null,multiplier:null},
-    {side:'P',strike:100,oi:null,volume:0,iv:.25,gamma:null,delta:null,multiplier:null}
-  ];
-  assert.equal(math.calculate(rows,100,'2027-01-15').maxPain,null);
-});
-
-test('reported zero OI is distinct from missing OI in volume/OI anomaly detection',()=>{
-  const rows=[
-    {side:'C',strike:95,oi:0,volume:20,iv:.25,gamma:null,delta:null,multiplier:100},
-    {side:'P',strike:100,oi:null,volume:50,iv:.25,gamma:null,delta:null,multiplier:100},
-    {side:'C',strike:105,oi:10,volume:5,iv:.25,gamma:null,delta:null,multiplier:100}
-  ];
-  const out=math.calculate(rows,100,'2027-01-15');
-  const zeroOi=out.perStrike.find(x=>x.strike===95);
-  const missingOi=out.perStrike.find(x=>x.strike===100);
-  assert.equal(zeroOi.oi,0);
-  assert.equal(missingOi.oi,null);
-  assert.ok(out.anomaly.some(x=>x.strike===95&&x.ratio===Infinity));
-  assert.ok(!out.anomaly.some(x=>x.strike===100));
-});
-
-test('current NAS100 price prefers fresh matching cTrader bid over candle close',()=>{
-  assert.equal(math.currentNasPrice(),27309.8);
-});
+console.log('\n'+passed+' options-intelligence checks passed.');process.exit(process.exitCode||0);

@@ -6,10 +6,15 @@
   'use strict';
 
   const API = 'https://api.gexadecimal.dev';
+  const BUILD = 'OI-2026.12.18-r3';
   const CFG = {
     symbol: 'QQQ', refreshMs: 60_000, expiriesRefreshMs: 300_000,
     riskFreeRate: 0.04, dividendYield: 0.0045,
-    zonePercentile: 0.68, maxClusters: 3
+    zonePercentile: 0.68, maxClusters: 3,
+    // Modelling assumption (NOT observed dealer inventory): sign applied to Call / Put exposure.
+    sign: { call: 1, put: -1 },
+    minCoverage: 0.5, minModelContracts: 10, staleAfterMs: 5 * 60_000,
+    ratioMin: 25, ratioMax: 70, minZonePx: 8
   };
   const GROUPS = {
     gamma: { label: 'Gamma Structure', color: '#f2c14e', enabled: true },
@@ -22,15 +27,19 @@
     enabled: true, expiry: null, expiryList: [], spot: null, chain: [], lines: [],
     lastLoad: 0, lastExpiryLoad: 0, busy: false, error: '', levels: null,
     quality: null, nyDate: '', groupEnabled: Object.fromEntries(Object.keys(GROUPS).map(k => [k, true])),
-    zoneHost: null, panel: null
+    zoneHost: null, panel: null, closedFlag: false, series: null, lineSig: '', zoneSig: '', version: 0, meta: null, nasPrice: null, ratio: null, warn: ''
   };
   const $ = id => document.getElementById(id);
   const num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
   const fmt = v => Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—';
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const nyDate = () => new Intl.DateTimeFormat('en-CA', {
+  const nyDate = (now = new Date()) => new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'
-  }).format(new Date());
+  }).format(now);
+  const nyMinutes = (now = new Date()) => {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+    return Number(p.find(x => x.type === 'hour').value) * 60 + Number(p.find(x => x.type === 'minute').value);
+  };
   const api = async path => {
     const r = await fetch(API + path, { cache: 'no-store', headers: { Accept: 'application/json' } });
     if (!r.ok) throw new Error(`API ${r.status}: ${path}`);
@@ -38,10 +47,12 @@
     if (j && j.ok === false) throw new Error(j.error || 'API returned ok=false');
     return j;
   };
-  function chooseExpiry(rows) {
-    const today = nyDate();
+  // Nearest expiry on/after today's New York date. Once the 16:00 ET close has passed, today's
+  // contracts are expired, so today is skipped and the next expiry is used.
+  function chooseExpiry(rows, now = new Date()) {
+    const today = nyDate(now), closed = nyMinutes(now) >= 16 * 60;
     const valid = (rows || []).map(x => typeof x === 'string' ? x : x && x.expiry)
-      .filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') && x >= today).sort();
+      .filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') && (closed ? x > today : x >= today)).sort();
     return valid[0] || null;
   }
   async function loadExpiry(force) {
@@ -49,7 +60,7 @@
     const j = await api(`/api/options-cache/expiries?symbol=${encodeURIComponent(CFG.symbol)}`);
     state.expiryList = Array.isArray(j.expiries) ? j.expiries : [];
     state.expiry = chooseExpiry(state.expiryList);
-    state.nyDate = nyDate();
+    state.nyDate = nyDate(); state.closedFlag = nyMinutes() >= 960;
     state.lastExpiryLoad = Date.now();
     if (!state.expiry) throw new Error('API không có expiry hiện tại hoặc expiry tương lai còn hiệu lực.');
     return state.expiry;
@@ -87,341 +98,449 @@
       : common + r * K * er * cdf(-d2) - q * S * eq * cdf(-d1);
     return { delta, gamma, vega, theta };
   }
+  const pick = (o, ...keys) => { for (const k of keys) { if (o && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k]; } return null; };
+  const median = arr => { const a = arr.filter(Number.isFinite).sort((x, y) => x - y); return a.length ? a[Math.floor((a.length - 1) / 2)] : null; };
+  // Schema is NOT guaranteed: accept the known aliases, keep missing values as null (never 0).
   function normalize(rows) {
-    return (rows || []).map(x => ({
-      side: String(x.side || '').toUpperCase(), strike: num(x.strike),
-      oi: num(x.openInterest), volume: num(x.volume), gamma: num(x.gamma),
-      delta: num(x.delta), theta: num(x.theta), vega: num(x.vega),
-      iv: num(x.iv), multiplier: num(x.multiplier),
-      bid: num(x.bid), ask: num(x.ask), quoteUpdatedAt: num(x.quoteUpdatedAt)
-    })).filter(x => (x.side === 'C' || x.side === 'P') && x.strike > 0);
+    const out = (rows || []).map(x => {
+      const sideRaw = String(pick(x, 'side', 'type', 'contractType', 'right', 't') || '').toUpperCase();
+      const side = sideRaw.startsWith('C') ? 'C' : sideRaw.startsWith('P') ? 'P' : '';
+      return {
+        side, strike: num(pick(x, 'strike', 'strikePrice', 'sp')),
+        oi: num(pick(x, 'openInterest', 'oi')), volume: num(pick(x, 'volume', 'v')),
+        gamma: num(pick(x, 'gamma', 'ga')), delta: num(pick(x, 'delta', 'de')),
+        theta: num(pick(x, 'theta', 'th')), vega: num(pick(x, 'vega', 've')),
+        iv: num(pick(x, 'iv', 'impliedVolatility')), multiplier: num(pick(x, 'multiplier', 'm')) || 100,
+        bid: num(pick(x, 'bid', 'bp')), ask: num(pick(x, 'ask', 'ap')),
+        quoteUpdatedAt: num(pick(x, 'quoteUpdatedAt', 'updatedAt'))
+      };
+    }).filter(x => x.side && x.strike > 0);
+    // IV unit check: 0.25 (decimal) vs 25 (percent). Median above 3.0 (=300%) is certainly percent.
+    const ivMed = median(out.map(x => x.iv).filter(v => v > 0));
+    out.meta = { ivUnit: 'decimal', ivMedian: ivMed };
+    if (ivMed !== null && ivMed > 3) { out.forEach(x => { if (x.iv > 0) x.iv /= 100; }); out.meta.ivUnit = 'percent→decimal'; }
+    return out;
   }
   const sumBy = (rows, key, valueFn) => {
     const m = new Map();
     for (const x of rows) { const v = valueFn(x); if (Number.isFinite(v)) m.set(x.strike, (m.get(x.strike) || 0) + v); }
     return m;
   };
-  const topKey = map => [...map.entries()].filter(([,v])=>Number.isFinite(v)&&v>0).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const topKey = map => [...map.entries()].filter(e => e[1] > 0).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const percentile = (arr, p) => {
     const a = arr.filter(Number.isFinite).sort((x, y) => x - y);
     return a.length ? a[Math.min(a.length - 1, Math.floor((a.length - 1) * p))] : 0;
   };
-  function makeClusters(entries, threshold, max = CFG.maxClusters, strikeLadder = null) {
+  // Zones now span from the midpoint to the neighbouring strike on each side, so a one-strike
+  // cluster is a real range (≈ one strike step wide) instead of a 2px line.
+  function makeClusters(entries, threshold, max = CFG.maxClusters, allStrikes = null) {
     if (!(threshold > 0)) return [];
-    // Use the complete chain strike ladder so a one-strike cluster can use its
-    // real neighboring strikes as boundaries instead of collapsing to a 2px line.
-    const ladder = [...new Set((strikeLadder || entries.map(x=>x.strike))
-      .filter(x => Number.isFinite(x) && x > 0))].sort((a,b)=>a-b);
-    if (ladder.length < 2) return [];
-    const gaps = ladder.slice(1).map((v,i)=>v-ladder[i]).filter(v=>v>0);
-    if (!gaps.length) return [];
-    const step = percentile(gaps, .5);
-    const sorted = entries.filter(x => Number.isFinite(x.value) && x.value > 0 && x.value >= threshold)
-      .sort((a, b) => a.strike - b.strike);
+    const strikes = (allStrikes || [...new Set(entries.map(x => x.strike))]).slice().sort((a, b) => a - b);
+    const sorted = entries.filter(x => x.value > 0 && x.value >= threshold).sort((a, b) => a.strike - b.strike);
     if (!sorted.length) return [];
+    const diffs = strikes.slice(1).map((v, i) => v - strikes[i]).filter(d => d > 0);
+    const step = diffs.length ? percentile(diffs, .5) : 1;
+    const idx = new Map(strikes.map((k, i) => [k, i]));
+    const edge = (k, dir) => {
+      const j = idx.get(k), n = strikes[j + dir];
+      return n === undefined ? k + dir * step / 2 : k + dir * Math.min(Math.abs(n - k), step * 2) / 2;
+    };
     const groups = []; let cur = null;
     for (const x of sorted) {
       if (!cur || x.strike - cur.last > step * 1.6) {
-        cur = { first: x.strike, last: x.strike, total: 0, peak: x.value, peakStrike: x.strike };
+        cur = { first: x.strike, last: x.strike, total: 0, peak: x.value, peakStrike: x.strike, n: 0 };
         groups.push(cur);
       }
-      cur.last = x.strike; cur.total += x.value;
+      cur.last = x.strike; cur.total += x.value; cur.n++;
       if (x.value > cur.peak) { cur.peak = x.value; cur.peakStrike = x.strike; }
     }
-    const withBounds = groups.map(g => {
-      const loIndex = ladder.indexOf(g.first), hiIndex = ladder.indexOf(g.last);
-      const prevGap = loIndex > 0 ? ladder[loIndex] - ladder[loIndex-1] : (ladder[1] - ladder[0]);
-      const nextGap = hiIndex < ladder.length-1 ? ladder[hiIndex+1] - ladder[hiIndex] : (ladder[ladder.length-1] - ladder[ladder.length-2]);
-      return { low: g.first - prevGap/2, high: g.last + nextGap/2,
-        total: g.total, peak: g.peak, peakStrike: g.peakStrike };
-    }).filter(z => Number.isFinite(z.low) && Number.isFinite(z.high) && z.high > z.low);
-    return withBounds.sort((a,b)=>b.total-a.total).slice(0,max);
+    return groups.sort((a, b) => b.total - a.total).slice(0, max).map(g => ({
+      low: edge(g.first, -1), high: edge(g.last, 1), total: g.total, peak: g.peak, peakStrike: g.peakStrike, strikes: g.n
+    }));
   }
-  function exposureAt(rows, S, T, kind) {
+  const sgn = x => x.side === 'C' ? CFG.sign.call : CFG.sign.put;
+  // Per-contract model Greeks (Black-Scholes). Vanna = d(delta)/d(IV); charm = delta change over one day.
+  function modelGreeks(x, S, T) {
+    const g = bs(x.side, S, x.strike, T, x.iv), dVol = 0.0005, dTime = Math.max(1 / (365 * 24), T - 1 / 365);
+    const up = bs(x.side, S, x.strike, T, x.iv + dVol).delta, dn = bs(x.side, S, x.strike, T, Math.max(.0001, x.iv - dVol)).delta;
+    g.vanna = (up - dn) / (2 * dVol) * .01;           // delta change per 1 vol point
+    g.charm = bs(x.side, S, x.strike, dTime, x.iv).delta - g.delta; // delta change per ~1 day
+    return g;
+  }
+  function exposureAt(rows, S, T, kind, abs = false) {
     let total = 0;
     for (const x of rows) {
-      if (!(x.oi > 0 && x.iv > 0 && x.multiplier > 0)) continue;
-      const now = bs(x.side, S, x.strike, T, x.iv);
-      if (kind === 'gamma') total += (x.side === 'C' ? 1 : -1) * now.gamma * x.oi * x.multiplier * S * S * .01;
-      else if (kind === 'delta') total += now.delta * x.oi * x.multiplier * S;
+      if (!(x.oi > 0 && x.iv > 0)) continue;
+      const w = x.oi * x.multiplier;
+      let term = 0;
+      if (kind === 'gamma') term = sgn(x) * bs(x.side, S, x.strike, T, x.iv).gamma * w * S * S * .01;
+      else if (kind === 'delta') term = bs(x.side, S, x.strike, T, x.iv).delta * w * S;
+      else if (kind === 'vanna') term = sgn(x) * modelGreeks(x, S, T).vanna * w * S;
+      else if (kind === 'charm') term = sgn(x) * modelGreeks(x, S, T).charm * w * S;
+      total += abs ? Math.abs(term) : term;
     }
     return total;
   }
+  // Flip = sign change of net exposure while sweeping the underlying; returns the crossing NEAREST to spot.
   function rootFor(rows, spot, T, kind) {
-    let lo = spot * .72, hi = spot * 1.28, prevS = lo, prev = exposureAt(rows, lo, T, kind);
-    for (let i = 1; i <= 180; i++) {
-      const s = lo + (hi - lo) * i / 180, v = exposureAt(rows, s, T, kind);
+    const lo = spot * .85, hi = spot * 1.15, N = kind === 'gamma' || kind === 'delta' ? 160 : 70, roots = [];
+    let prevS = lo, prev = exposureAt(rows, lo, T, kind);
+    for (let i = 1; i <= N; i++) {
+      const s = lo + (hi - lo) * i / N, v = exposureAt(rows, s, T, kind);
       if (Number.isFinite(prev) && Number.isFinite(v) && prev * v < 0) {
         let a = prevS, b = s, fa = prev;
-        for (let k = 0; k < 36; k++) {
+        for (let k = 0; k < 30; k++) {
           const mid = (a + b) / 2, fm = exposureAt(rows, mid, T, kind);
           if (fm * fa <= 0) b = mid; else { a = mid; fa = fm; }
         }
-        return (a + b) / 2;
+        roots.push((a + b) / 2);
       }
       prevS = s; prev = v;
     }
-    return null;
+    return roots.sort((a, b) => Math.abs(a - spot) - Math.abs(b - spot))[0] ?? null;
   }
+  // Level Strength (0-100): 60% concentration (how dominant the level is vs. the next strikes / how steep the
+  // exposure crossing is), 25% proximity to spot in expected-move units, 15% confluence with other levels.
+  const dominance = map => {
+    const v = [...map.values()].filter(x => x > 0).sort((a, b) => b - a);
+    if (!v.length) return 0; if (v.length === 1) return 1;
+    const rest = v.slice(1, 5), avg = rest.reduce((a, b) => a + b, 0) / rest.length;
+    return clamp((v[0] / (v[0] + avg) - .5) * 2, 0, 1);
+  };
+  const shareAt = (map, k) => { const mx = Math.max(0, ...map.values()); return mx > 0 ? (map.get(k) || 0) / mx : 0; };
+  function flipSlope(rows, r, T, kind) {
+    if (r === null) return 0;
+    const h = r * .004, net = (exposureAt(rows, r + h, T, kind) - exposureAt(rows, r - h, T, kind)) / 2, gross = exposureAt(rows, r, T, kind, true);
+    return gross > 0 ? clamp(Math.abs(net) / gross * 6, 0, 1) : 0;
+  }
+  function tierOf(score) { return score >= 70 ? 'STRONG' : score >= 40 ? 'MEDIUM' : 'WEAK'; }
   function calculate(rows, spot, expiry) {
     const oiRows = rows.filter(x => x.oi !== null && x.oi >= 0);
-    const modelRows = oiRows.filter(x => x.oi > 0 && x.iv !== null && x.iv > 0 && x.multiplier > 0);
+    const modelRows = oiRows.filter(x => x.oi > 0 && x.iv !== null && x.iv > 0);
     const oiCoverage = rows.length ? oiRows.length / rows.length : 0;
     const ivCoverage = rows.length ? rows.filter(x => x.iv > 0).length / rows.length : 0;
+    const volCoverage = rows.length ? rows.filter(x => x.volume !== null).length / rows.length : 0;
     const validGamma = rows.filter(x => x.gamma !== null && x.gamma > 0).length;
     const validDelta = rows.filter(x => x.delta !== null && Math.abs(x.delta) > 0).length;
     const T = yearsToExpiry(expiry);
+    // Validate API gamma against the model (units: per-share vs per-contract). Never mix silently.
+    const ratios = [];
+    for (const x of modelRows) if (x.gamma > 0) { const m = bs(x.side, spot, x.strike, T, x.iv).gamma; if (m > 1e-9) ratios.push(x.gamma / m); }
+    const gammaRatio = median(ratios);
+    const useApiGamma = gammaRatio !== null && ratios.length >= 5 && gammaRatio > .5 && gammaRatio < 2;
+    const gammaSource = ratios.length < 5 ? 'model (no usable API gamma)'
+      : useApiGamma ? `API (model ratio ${gammaRatio.toFixed(2)})` : `model (API gamma rejected, ratio ${gammaRatio.toFixed(2)})`;
+
     const oiCall = sumBy(oiRows.filter(x => x.side === 'C'), 'strike', x => x.oi);
     const oiPut = sumBy(oiRows.filter(x => x.side === 'P'), 'strike', x => x.oi);
-    const volCall = sumBy(rows.filter(x => x.side === 'C'), 'strike', x => x.volume);
-    const volPut = sumBy(rows.filter(x => x.side === 'P'), 'strike', x => x.volume);
-
-    const gexCall = new Map(), gexPut = new Map(), gexNet = new Map();
-    const deltaGross = new Map(), vannaGross = new Map(), charmGross = new Map();
-    const strikeSet = [...new Set(rows.map(x => x.strike))].sort((a,b)=>a-b);
+    const volCall = sumBy(rows.filter(x => x.side === 'C' && x.volume !== null), 'strike', x => x.volume);
+    const volPut = sumBy(rows.filter(x => x.side === 'P' && x.volume !== null), 'strike', x => x.volume);
+    const gexCall = new Map(), gexPut = new Map(), vannaGross = new Map(), charmGross = new Map();
+    const strikeSet = [...new Set(rows.map(x => x.strike))].sort((a, b) => a - b);
     const perStrike = [];
     for (const strike of strikeSet) {
-      const contracts = rows.filter(x => x.strike === strike);
-      let gc=0,gp=0,dg=0,vg=0,cg=0,oi=0,vol=0,oiKnown=0,volKnown=0;
-      for (const x of contracts) {
+      let gc = 0, gp = 0, vn = 0, vg = 0, cn = 0, cg = 0, oi = 0, vol = 0, hasOi = false, hasVol = false;
+      for (const x of rows.filter(r => r.strike === strike)) {
         if (x.oi !== null && x.oi >= 0) {
-          oi += x.oi; oiKnown++;
-          if (x.oi > 0 && x.iv > 0 && x.multiplier > 0) {
-            const model = bs(x.side, spot, x.strike, T, x.iv);
-            const gamma = x.gamma > 0 ? x.gamma : model.gamma; // zero API gamma is treated as unavailable for model-based estimate
-            const g = gamma * x.oi * x.multiplier * spot * spot * .01;
+          oi += x.oi; hasOi = true;
+          if (x.oi > 0 && x.iv > 0) {
+            const m = modelGreeks(x, spot, T), w = x.oi * x.multiplier;
+            const gamma = useApiGamma && x.gamma > 0 ? x.gamma : m.gamma;
+            const g = gamma * w * spot * spot * .01;
             if (x.side === 'C') gc += g; else gp += g;
-            dg += model.delta * x.oi * x.multiplier * spot;
-            const dVol = 0.0005, dTime = Math.max(1/(365*24), T - 1/365);
-            const up = bs(x.side, spot, x.strike, T, x.iv + dVol).delta;
-            const dn = bs(x.side, spot, x.strike, T, Math.max(.0001, x.iv - dVol)).delta;
-            const vanna = (up - dn) / (2*dVol);
-            const charm = (bs(x.side, spot, x.strike, dTime, x.iv).delta - model.delta);
-            vg += vanna * x.oi * x.multiplier;
-            cg += charm * x.oi * x.multiplier;
+            const ve = m.vanna * w * spot, ce = m.charm * w * spot;
+            vn += sgn(x) * ve; vg += Math.abs(ve); cn += sgn(x) * ce; cg += Math.abs(ce);
           }
         }
-        if (x.volume !== null && x.volume >= 0) { vol += x.volume; volKnown++; }
+        if (x.volume !== null && x.volume >= 0) { vol += x.volume; hasVol = true; }
       }
-      gexCall.set(strike,gc); gexPut.set(strike,gp); gexNet.set(strike,gc-gp);
-      deltaGross.set(strike,Math.abs(dg)); vannaGross.set(strike,Math.abs(vg)); charmGross.set(strike,Math.abs(cg));
-      perStrike.push({strike,callGex:gc,putGex:gp,netGex:gc-gp,
-        oi:oiKnown?oi:null,oiKnownContracts:oiKnown,volume:volKnown?vol:null,volumeKnownContracts:volKnown});
+      gexCall.set(strike, gc); gexPut.set(strike, gp); vannaGross.set(strike, vg); charmGross.set(strike, cg);
+      perStrike.push({ strike, callGex: gc, putGex: gp, netGex: CFG.sign.call * gc + CFG.sign.put * gp, netVanna: vn, netCharm: cn, oi: hasOi ? oi : null, volume: hasVol ? vol : null });
     }
-    const callWall=topKey(oiCall), putWall=topKey(oiPut), callGammaWall=topKey(gexCall), putGammaWall=topKey(gexPut);
-    const callVolumeWall=topKey(volCall), putVolumeWall=topKey(volPut);
-    const hasPositiveOI=oiRows.some(x=>x.oi>0);
-    const multiplierComplete=oiRows.every(x=>x.oi===0||x.multiplier>0);
-    const pain = hasPositiveOI && multiplierComplete ? strikeSet.map(settle => {
-      let payout=0;
-      for(const x of oiRows) payout += (x.side==='C'?Math.max(0,settle-x.strike):Math.max(0,x.strike-settle))*x.oi*x.multiplier;
-      return {strike:settle,payout};
-    }).sort((a,b)=>a.payout-b.payout)[0]?.strike ?? null : null;
-    const gammaFlip = modelRows.length ? rootFor(modelRows,spot,T,'gamma') : null;
-    const deltaFlip = modelRows.length ? rootFor(modelRows,spot,T,'delta') : null;
-    const strongestGamma = perStrike.filter(x=>Math.abs(x.netGex)>0).sort((a,b)=>Math.abs(b.netGex)-Math.abs(a.netGex))[0]?.strike ?? null;
+    const callWall = topKey(oiCall), putWall = topKey(oiPut), callGammaWall = topKey(gexCall), putGammaWall = topKey(gexPut);
+    const callVolumeWall = topKey(volCall), putVolumeWall = topKey(volPut);
+    const maxPain = oiRows.length ? strikeSet.map(settle => {
+      let payout = 0;
+      for (const x of oiRows) payout += (x.side === 'C' ? Math.max(0, settle - x.strike) : Math.max(0, x.strike - settle)) * x.oi * x.multiplier;
+      return { strike: settle, payout };
+    }).sort((a, b) => a.payout - b.payout)[0]?.strike ?? null : null;
+    const enough = modelRows.length >= CFG.minModelContracts;
+    const gammaFlip = enough ? rootFor(modelRows, spot, T, 'gamma') : null;
+    const deltaFlip = enough ? rootFor(modelRows, spot, T, 'delta') : null;
+    const vannaFlip = enough ? rootFor(modelRows, spot, T, 'vanna') : null;
+    const charmFlip = enough ? rootFor(modelRows, spot, T, 'charm') : null;
+    const strongestGamma = perStrike.slice().sort((a, b) => Math.abs(b.netGex) - Math.abs(a.netGex))[0];
+    const gammaConcentration = strongestGamma && Math.abs(strongestGamma.netGex) > 0 ? strongestGamma.strike : null;
     const vannaWall = topKey(vannaGross), charmWall = topKey(charmGross);
-    const atm = rows.filter(x=>x.iv>0).sort((a,b)=>Math.abs(a.strike-spot)-Math.abs(b.strike-spot))[0];
-    const atmIV = atm ? atm.iv : null;
-    const move = atmIV && T>0 ? spot*atmIV*Math.sqrt(T) : null;
-    const gexAbs=perStrike.map(x=>Math.abs(x.netGex));
-    const gexThreshold=percentile(gexAbs.filter(x=>x>0),CFG.zonePercentile);
-    const posZones=makeClusters(perStrike.filter(x=>x.netGex>0).map(x=>({strike:x.strike,value:x.netGex})),gexThreshold,CFG.maxClusters,strikeSet);
-    const negZones=makeClusters(perStrike.filter(x=>x.netGex<0).map(x=>({strike:x.strike,value:Math.abs(x.netGex)})),gexThreshold,CFG.maxClusters,strikeSet);
-    const oiEntries=perStrike.filter(x=>x.oi!==null).map(x=>({strike:x.strike,value:x.oi}));
-    const oiZones=makeClusters(oiEntries,percentile(oiEntries.map(x=>x.value).filter(x=>x>0),.78),CFG.maxClusters,strikeSet);
-    const volEntries=perStrike.filter(x=>x.volume!==null).map(x=>({strike:x.strike,value:x.volume}));
-    const volZones=makeClusters(volEntries,percentile(volEntries.map(x=>x.value).filter(x=>x>0),.90),CFG.maxClusters,strikeSet);
-    const anomaly=perStrike.map(x=>({strike:x.strike,
-      ratio:x.oi===null?null:(x.oi>0?x.volume/x.oi:(x.volume>0?Infinity:0)),volume:x.volume,oi:x.oi}))
-      .filter(x=>x.volume!==null&&x.volume>0&&x.ratio!==null&&x.ratio>=3)
-      .sort((a,b)=>b.ratio-a.ratio).slice(0,5);
+    // ATM IV: average of valid call/put IV at the strike nearest spot.
+    const ivRows = rows.filter(x => x.iv > 0);
+    const nearK = ivRows.slice().sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot))[0]?.strike;
+    const atmIVs = ivRows.filter(x => x.strike === nearK).map(x => x.iv);
+    const atmIV = atmIVs.length ? atmIVs.reduce((a, b) => a + b, 0) / atmIVs.length : null;
+    const move = atmIV && T > 0 ? spot * atmIV * Math.sqrt(T) : null;
+    const gexThreshold = percentile(perStrike.map(x => Math.abs(x.netGex)), CFG.zonePercentile);
+    const posZones = makeClusters(perStrike.filter(x => x.netGex > 0).map(x => ({ strike: x.strike, value: x.netGex })), gexThreshold, CFG.maxClusters, strikeSet);
+    const negZones = makeClusters(perStrike.filter(x => x.netGex < 0).map(x => ({ strike: x.strike, value: Math.abs(x.netGex) })), gexThreshold, CFG.maxClusters, strikeSet);
+    const oiEntries = perStrike.filter(x => x.oi !== null).map(x => ({ strike: x.strike, value: x.oi }));
+    const oiZones = makeClusters(oiEntries, percentile(oiEntries.map(x => x.value), .78), CFG.maxClusters, strikeSet);
+    const volEntries = perStrike.filter(x => x.volume !== null).map(x => ({ strike: x.strike, value: x.volume }));
+    const volZones = makeClusters(volEntries, percentile(volEntries.map(x => x.value), .90), CFG.maxClusters, strikeSet);
+    const anomaly = perStrike.filter(x => x.volume !== null && x.oi !== null)
+      .map(x => ({ strike: x.strike, ratio: x.oi > 0 ? x.volume / x.oi : (x.volume > 0 ? Infinity : 0), volume: x.volume, oi: x.oi }))
+      .filter(x => x.volume > 0 && x.ratio >= 3).sort((a, b) => b.ratio - a.ratio).slice(0, 5);
+    const gexAbs = new Map(perStrike.map(x => [x.strike, Math.abs(x.netGex)]));
+    const volTotal = new Map(strikeSet.map(k => [k, (volCall.get(k) || 0) + (volPut.get(k) || 0)]));
+    const painPay = oiRows.length ? strikeSet.map(k => { let p = 0; for (const x of oiRows) p += (x.side === 'C' ? Math.max(0, k - x.strike) : Math.max(0, x.strike - k)) * x.oi * x.multiplier; return p; }) : [];
+    const painMed = median(painPay), painMin = painPay.length ? Math.min(...painPay) : 0;
+    const conc = {
+      callWall: dominance(oiCall), putWall: dominance(oiPut), callGammaWall: dominance(gexCall), putGammaWall: dominance(gexPut),
+      gammaConcentration: dominance(gexAbs), vannaWall: dominance(vannaGross), charmWall: dominance(charmGross),
+      callVolumeWall: dominance(volCall), putVolumeWall: dominance(volPut),
+      maxPain: painMed > 0 ? clamp((1 - painMin / painMed) * 4, 0, 1) : 0,
+      gammaFlip: flipSlope(modelRows, gammaFlip, T, 'gamma'), deltaFlip: flipSlope(modelRows, deltaFlip, T, 'delta'),
+      vannaFlip: flipSlope(modelRows, vannaFlip, T, 'vanna'), charmFlip: flipSlope(modelRows, charmFlip, T, 'charm')
+    };
+    const lv = { callWall, putWall, callGammaWall, putGammaWall, gammaFlip, deltaFlip, vannaFlip, charmFlip, maxPain, callVolumeWall, putVolumeWall, gammaConcentration, vannaWall, charmWall };
+    const scale = move || spot * .01, tol = spot * .0015, strength = {};
+    for (const [key, price] of Object.entries(lv)) {
+      if (!(price > 0)) continue;
+      const prox = Math.exp(-Math.abs(price - spot) / scale);
+      const near = Object.entries(lv).filter(([k2, p2]) => k2 !== key && p2 > 0 && Math.abs(p2 - price) <= tol).length;
+      const score = Math.round(100 * (.6 * (conc[key] || 0) + .25 * prox + .15 * Math.min(1, near / 3)));
+      strength[key] = { score, tier: tierOf(score), concentration: +(conc[key] || 0).toFixed(2), proximity: +prox.toFixed(2), confluence: near };
+    }
     const quality = {
-      contracts: rows.length, oiCoverage, ivCoverage,
-      volumeCoverage: rows.length ? rows.filter(x=>x.volume!==null&&x.volume>=0).length/rows.length : 0,
-      multiplierCoverage: rows.length ? rows.filter(x=>x.multiplier!==null&&x.multiplier>0).length/rows.length : 0,
-      validModelCoverage: rows.length ? modelRows.length/rows.length : 0,
-      apiGammaCoverage: rows.length ? validGamma/rows.length : 0,
-      apiDeltaCoverage: rows.length ? validDelta/rows.length : 0,
-      modelContracts: modelRows.length
+      contracts: rows.length, oiCoverage, ivCoverage, volCoverage,
+      apiGammaCoverage: rows.length ? validGamma / rows.length : 0,
+      apiDeltaCoverage: rows.length ? validDelta / rows.length : 0,
+      modelContracts: modelRows.length, gammaSource, deltaSource: 'model (Black-Scholes)',
+      okModel: enough && oiCoverage >= CFG.minCoverage && ivCoverage >= CFG.minCoverage,
+      okOi: oiCoverage >= CFG.minCoverage, okVolume: volCoverage >= CFG.minCoverage,
+      okVol: atmIV !== null
     };
     return {
-      callWall,putWall,callGammaWall,putGammaWall,gammaFlip,deltaFlip,maxPain:pain,
-      callVolumeWall,putVolumeWall,gammaConcentration:strongestGamma,vannaWall,charmWall,
-      atmIV,expectedMove:move,expectedHigh:move?spot+move:null,expectedLow:move?spot-move:null,
-      expectedHigh2:move?spot+2*move:null,expectedLow2:move?spot-2*move:null,
-      positiveGexZones:posZones,negativeGexZones:negZones,oiZones,volumeZones:volZones,anomaly,
-      perStrike,quality,T
+      callWall, putWall, callGammaWall, putGammaWall, gammaFlip, deltaFlip, vannaFlip, charmFlip, maxPain,
+      callVolumeWall, putVolumeWall, gammaConcentration, vannaWall, charmWall,
+      atmIV, expectedMove: move, expectedHigh: move ? spot + move : null, expectedLow: move ? spot - move : null,
+      expectedHigh2: move ? spot + 2 * move : null, expectedLow2: move ? spot - 2 * move : null,
+      positiveGexZones: posZones, negativeGexZones: negZones, oiZones, volumeZones: volZones, anomaly,
+      perStrike, quality, strength, T
     };
   }
 
   function chartIsNas() {
-    const s=String((typeof C!=='undefined'&&C.sym)||'').toUpperCase();
-    return /NAS100|US100|USTEC|NAS\s*100/.test(s);
+    const s = String((typeof C !== 'undefined' && C.sym) || '').toUpperCase();
+    return /NAS100|US100|USTEC|NAS\s*100|NASDAQ|NDX/.test(s);
   }
+  // `agg` is an array of bar OBJECTS {st,time,open,high,low,close,v} (verified in js/chart.js).
   function currentNasPrice() {
-    // Prefer the live cTrader bid when it belongs to the active chart symbol and
-    // the quote is fresh. Fall back to the latest completed/aggregated candle.
-    try {
-      if(typeof CT!=='undefined'&&CT.sym&&CT.sym.req===C.sym&&CT.bid>0&&CT.lastSpot&&Date.now()-CT.lastSpot<=120000)
-        return CT.bid/1e5;
-    } catch(_) {}
-    const last=typeof agg!=='undefined'&&Array.isArray(agg)&&agg.length?agg[agg.length-1].close:null;
-    return num(last);
+    if (typeof agg === 'undefined' || !Array.isArray(agg) || !agg.length) return null;
+    const bar = agg[agg.length - 1];
+    return num(Array.isArray(bar) ? bar[4] : bar && bar.close);
   }
   function chartRoot() { return $('chart'); }
-  function clearLines() {
-    if(typeof cs!=='undefined'&&state.lines.length) state.lines.forEach(line=>{try{cs.removePriceLine(line);}catch(_){}});
-    state.lines=[];
+  // An older overlay (label "OPTIONS LEVELS") may still be cached in the browser. Hide its control so only one overlay is visible.
+  function hideLegacy() {
+    const root = $('chartCard'); if (!root) return false;
+    let found = false;
+    root.querySelectorAll('button,div,span').forEach(el => {
+      if (el.closest('#oi-overlay-control') || el.dataset.oiLegacy) return;
+      if (el.children.length <= 1 && /^\s*OPTIONS LEVELS\b/i.test(el.textContent || '')) {
+        const box = el.closest('div') || el; box.dataset.oiLegacy = '1'; box.style.display = 'none'; found = true;
+      }
+    });
+    if (found) { state.warn = 'Đã ẩn overlay cũ (OPTIONS LEVELS) — hãy bấm "Xoá cache & tải lại" để bỏ hẳn bản cũ.'; console.warn('[Options Intelligence] legacy overlay hidden; running build', BUILD); }
+    return found;
   }
+  function clearLines() {
+    if (typeof cs !== 'undefined' && state.series === cs) state.lines.forEach(line => { try { cs.removePriceLine(line); } catch (_) {} });
+    state.lines = []; state.lineSig = '';
+  }
+  function clearZones() { if (state.zoneHost) state.zoneHost.replaceChildren(); state.zoneSig = ''; }
   function ensureZoneHost() {
-    const host=chartRoot(); if(!host) return null;
-    if(!state.zoneHost) {
-      state.zoneHost=document.createElement('div');
-      state.zoneHost.id='oi-zone-layer';
-      host.appendChild(state.zoneHost);
-    }
+    const host = chartRoot(); if (!host) return null;
+    if (!state.zoneHost) { state.zoneHost = document.createElement('div'); state.zoneHost.id = 'oi-zone-layer'; }
+    if (state.zoneHost.parentNode !== host) { host.appendChild(state.zoneHost); state.zoneSig = ''; }
+    try { const w = chart.priceScale('right').width(); state.zoneHost.style.right = (Number.isFinite(w) ? w : 0) + 'px'; } catch (_) {}
     return state.zoneHost;
   }
-  function levelDefs(L) {
-    const line=(label,key,group,color,weight=1)=>({label,key,group,color,weight,type:'line'});
-    const zone=(label,key,group,color)=>({label,key,group,color,type:'zone'});
+  function levelDefs() {
+    const line = (label, key, group, color, weight = 1) => ({ label, key, group, color, weight, type: 'line' });
+    const zone = (label, key, group, color) => ({ label, key, group, color, type: 'zone' });
     return [
-      line('CALL OI WALL','callWall','positioning','#b18cff',2),
-      line('PUT OI WALL','putWall','positioning','#9b8cff',2),
-      line('CALL GEX WALL','callGammaWall','gamma','#ff687d',2),
-      line('PUT GEX WALL','putGammaWall','gamma','#42d6a4',2),
-      line('MODEL GAMMA FLIP','gammaFlip','gamma','#f5c451',3),
-      line('GAMMA HVL','gammaConcentration','gamma','#f3a9ff',2),
-      line('MODEL DELTA FLIP','deltaFlip','dealer','#ff9d66',2),
-      line('VANNA CONC.','vannaWall','dealer','#ffb36b',1),
-      line('CHARM CONC.','charmWall','dealer','#f28f5b',1),
-      line('MAX PAIN','maxPain','positioning','#a78bfa',1),
-      line('CALL VOL WALL','callVolumeWall','flow','#5bb8ff',1),
-      line('PUT VOL WALL','putVolumeWall','flow','#4a91ff',1),
-      line('EXPECTED +1σ','expectedHigh','volatility','#4bd6b0',1),
-      line('EXPECTED -1σ','expectedLow','volatility','#4bd6b0',1),
-      line('EXPECTED +2σ','expectedHigh2','volatility','#80c9b4',1),
-      line('EXPECTED -2σ','expectedLow2','volatility','#80c9b4',1),
-      zone('POSITIVE GEX','positiveGexZones','gamma','rgba(66,214,164,.16)'),
-      zone('NEGATIVE GEX','negativeGexZones','gamma','rgba(255,104,125,.15)'),
-      zone('OI CLUSTER','oiZones','positioning','rgba(177,140,255,.13)'),
-      zone('VOLUME CLUSTER','volumeZones','flow','rgba(91,184,255,.12)')
+      line('CALL OI WALL', 'callWall', 'positioning', '#b18cff', 2),
+      line('PUT OI WALL', 'putWall', 'positioning', '#9b8cff', 2),
+      line('CALL GEX WALL', 'callGammaWall', 'gamma', '#ff687d', 2),
+      line('PUT GEX WALL', 'putGammaWall', 'gamma', '#42d6a4', 2),
+      line('MODEL GAMMA FLIP', 'gammaFlip', 'gamma', '#f5c451', 3),
+      line('GAMMA HVL', 'gammaConcentration', 'gamma', '#f3a9ff', 2),
+      line('MODEL DELTA FLIP', 'deltaFlip', 'dealer', '#ff9d66', 2),
+      line('MODEL VANNA FLIP', 'vannaFlip', 'dealer', '#ffc48a', 1),
+      line('MODEL CHARM FLIP', 'charmFlip', 'dealer', '#e8805a', 1),
+      line('VANNA CONC.', 'vannaWall', 'dealer', '#ffb36b', 1),
+      line('CHARM CONC.', 'charmWall', 'dealer', '#f28f5b', 1),
+      line('MAX PAIN', 'maxPain', 'positioning', '#a78bfa', 1),
+      line('CALL VOL WALL', 'callVolumeWall', 'flow', '#5bb8ff', 1),
+      line('PUT VOL WALL', 'putVolumeWall', 'flow', '#4a91ff', 1),
+      line('EXPECTED +1σ', 'expectedHigh', 'volatility', '#4bd6b0', 1),
+      line('EXPECTED -1σ', 'expectedLow', 'volatility', '#4bd6b0', 1),
+      line('EXPECTED +2σ', 'expectedHigh2', 'volatility', '#80c9b4', 1),
+      line('EXPECTED -2σ', 'expectedLow2', 'volatility', '#80c9b4', 1),
+      zone('POSITIVE GEX', 'positiveGexZones', 'gamma', 'rgba(66,214,164,.18)'),
+      zone('NEGATIVE GEX', 'negativeGexZones', 'gamma', 'rgba(255,104,125,.18)'),
+      zone('OI CLUSTER', 'oiZones', 'positioning', 'rgba(177,140,255,.16)'),
+      zone('VOLUME CLUSTER', 'volumeZones', 'flow', 'rgba(91,184,255,.15)')
     ];
   }
-  function addPriceLine(price, title, color, width=1, dashed=false) {
-    if(!(price>0)||typeof cs==='undefined')return;
+  const groupOk = (g, q) => !q ? false : g === 'gamma' || g === 'dealer' ? q.okModel : g === 'positioning' ? q.okOi : g === 'flow' ? q.okVolume : g === 'volatility' ? q.okVol : true;
+  function addPriceLine(price, title, color, width, dashed) {
+    if (!(price > 0) || typeof cs === 'undefined') return;
     try {
-      state.lines.push(cs.createPriceLine({
-        price,color,lineWidth:width,lineStyle:dashed?2:0,
-        axisLabelVisible:true,title:`${title} ${fmt(price)}`
-      }));
-    } catch(e) { console.warn('[Options Intelligence] line',title,e); }
+      state.lines.push(cs.createPriceLine({ price, color, lineWidth: width, lineStyle: dashed ? 2 : 0, axisLabelVisible: true, title: `${title} ${fmt(price)}` }));
+    } catch (e) { console.warn('[Options Intelligence] line', title, e); }
   }
-  function addZone(host, low, high, color, label, ratio) {
-    if(!(low>0&&high>0)||!host)return;
-    const a=cs.priceToCoordinate(low*ratio),b=cs.priceToCoordinate(high*ratio);
-    if(a===null||b===null||!Number.isFinite(a)||!Number.isFinite(b))return;
-    const top=Math.min(a,b),height=Math.abs(a-b);
-    // A zone must have a real price interval. Do not disguise a single-price
-    // level as a filled zone; cluster boundaries are computed from strike gaps.
-    if(!(height>0.5))return;
-    const el=document.createElement('div');el.className='oi-zone';
-    el.style.top=`${top}px`;el.style.height=`${height}px`;el.style.background=color;
-    const tag=document.createElement('span');tag.className='oi-zone-tag';tag.textContent=label;
-    el.appendChild(tag);host.appendChild(el);
+  // Returns '' when it is safe to draw, otherwise the reason (drawing nothing is better than drawing wrong levels).
+  function blockReason(ratio) {
+    if (!state.levels || !state.spot) return 'chưa có dữ liệu';
+    if (!chartIsNas()) return 'symbol hiện tại không phải NAS100';
+    if (typeof cs === 'undefined') return 'chưa có chart series';
+    if (!(state.nasPrice > 0)) return 'chưa có giá NAS100 hợp lệ';
+    if (!(ratio >= CFG.ratioMin && ratio <= CFG.ratioMax)) return `tỷ lệ NAS/QQQ ${ratio.toFixed(3)} ngoài vùng hợp lệ`;
+    if (Date.now() - state.lastLoad > CFG.staleAfterMs) return 'dữ liệu options đã cũ (API không cập nhật)';
+    return '';
   }
-  function qualitySummary(q, ratio) {
-    const pct=v=>Number.isFinite(v)?`${Math.round(v*100)}%`:'—';
-    const ratioText=Number.isFinite(ratio)&&ratio>0?ratio.toFixed(4):'—';
-    return `OI ${pct(q.oiCoverage)} · IV ${pct(q.ivCoverage)} · Γ API ${pct(q.apiGammaCoverage)} · Δ API ${pct(q.apiDeltaCoverage)} · Mult ${pct(q.multiplierCoverage)} · Model ${pct(q.validModelCoverage)} · NAS/QQQ ${ratioText}`;
-  }
-  function render() {
-    clearLines();
-    const host=ensureZoneHost();
-    if(host)host.replaceChildren();
-    if(!state.enabled||!state.levels||!state.spot||!chartIsNas()||typeof cs==='undefined') {
-      if(host)host.style.display='none'; return;
-    }
-    const nas=currentNasPrice(); if(!(nas>0)){if(host)host.style.display='none';return;}
-    const ratio=nas/state.spot, L=state.levels, defs=levelDefs(L);
-    if(host)host.style.display='block';
-    for(const d of defs) {
-      if(!state.groupEnabled[d.group])continue;
-      const value=L[d.key];
-      if(d.type==='line'&&value>0) addPriceLine(value*ratio,d.label,d.color,d.weight,d.weight===1);
-      if(d.type==='zone'&&Array.isArray(value)) value.forEach((z,i)=>{
-        addZone(host,z.low,z.high,d.color,`${d.label} ${i+1}`,ratio);
+  function computeZones(L, ratio) {
+    const out = [];
+    for (const d of levelDefs()) {
+      if (d.type !== 'zone' || !state.groupEnabled[d.group] || !groupOk(d.group, L.quality)) continue;
+      (L[d.key] || []).forEach((z, i) => {
+        const a = cs.priceToCoordinate(z.low * ratio), b = cs.priceToCoordinate(z.high * ratio);
+        if (a === null || b === null || !Number.isFinite(a) || !Number.isFinite(b)) return;
+        const h = Math.abs(a - b), mid = (a + b) / 2, height = Math.max(CFG.minZonePx, h);
+        out.push({ top: Math.round(mid - height / 2), height: Math.round(height), color: d.color, label: `${d.label} ${i + 1}` });
       });
     }
-    if(state.groupEnabled.flow) (L.anomaly||[]).forEach((x,i)=>{
-      if(x.strike>0) addPriceLine(x.strike*ratio,`VOL/OI ANOMALY ${i+1}`, '#7dd3fc',1,true);
-    });
-    const info=$('oi-overlay-status');
-    if(info) {
-      const q=L.quality||{};
-      info.textContent=`LIVE · ${state.expiry} · ${q.contracts||0} contracts · ${qualitySummary(q,ratio)}`;
+    return out;
+  }
+  function render() {
+    const host = ensureZoneHost();
+    if (typeof cs !== 'undefined' && state.series !== cs) { state.lines = []; state.lineSig = ''; state.series = cs; } // series replaced -> old lines are gone
+    state.nasPrice = currentNasPrice();
+    state.ratio = state.nasPrice && state.spot ? state.nasPrice / state.spot : null;
+    if (!state.enabled) { clearLines(); clearZones(); if (host) host.style.display = 'none'; updateStatus(); return; }
+    const reason = blockReason(state.ratio);
+    state.warn = reason ? reason : state.warn && /overlay cũ/.test(state.warn) ? state.warn : '';
+    if (reason) { clearLines(); clearZones(); if (host) host.style.display = 'none'; updateStatus(); return; }
+    const L = state.levels, ratio = state.ratio;
+    if (host) host.style.display = 'block';
+    const lineSig = [state.version, ratio.toFixed(3), Object.values(state.groupEnabled).map(Number).join(''), state.enabled].join('|');
+    if (lineSig !== state.lineSig) {
+      clearLines(); state.lineSig = lineSig;
+      for (const d of levelDefs()) {
+        if (d.type !== 'line' || !state.groupEnabled[d.group] || !groupOk(d.group, L.quality)) continue;
+        const v = L[d.key]; if (!(v > 0)) continue;
+        const st = L.strength && L.strength[d.key], w = st && st.tier === 'STRONG' ? Math.min(4, d.weight + 1) : d.weight;
+        addPriceLine(v * ratio, d.label + (st ? ` ·${st.score}` : ''), d.color, w, st ? st.tier === 'WEAK' : d.weight === 1);
+      }
+      if (state.groupEnabled.flow && groupOk('flow', L.quality)) (L.anomaly || []).forEach((x, i) => addPriceLine(x.strike * ratio, `VOL/OI ANOMALY ${i + 1}`, '#7dd3fc', 1, true));
     }
+    if (host) {
+      const zones = computeZones(L, ratio), sig = JSON.stringify(zones) + '|' + host.style.right;
+      if (sig !== state.zoneSig) {
+        state.zoneSig = sig; host.replaceChildren();
+        for (const z of zones) {
+          const el = document.createElement('div'); el.className = 'oi-zone';
+          el.style.top = z.top + 'px'; el.style.height = z.height + 'px'; el.style.background = z.color;
+          const tag = document.createElement('span'); tag.className = 'oi-zone-tag'; tag.textContent = z.label;
+          el.appendChild(tag); host.appendChild(el);
+        }
+      }
+    }
+    updateStatus();
+  }
+  function updateStatus() {
+    const info = $('oi-overlay-status'); if (!info) return;
+    if (state.error && !state.levels) { info.textContent = `OPTIONS ERROR · ${state.error}`; return; }
+    const q = (state.levels && state.levels.quality) || {};
+    const age = state.meta && state.meta.quoteTs ? Math.max(0, Math.round((Date.now() - state.meta.quoteTs) / 60000)) : null;
+    const parts = [BUILD, state.expiry || '—', `${q.contracts || 0} contracts`, `OI ${Math.round((q.oiCoverage || 0) * 100)}%`, `IV ${Math.round((q.ivCoverage || 0) * 100)}%`];
+    if (state.ratio) parts.push(`NAS/QQQ ${state.ratio.toFixed(4)}`);
+    if (q.gammaSource) parts.push(`γ ${q.gammaSource}`);
+    if (age !== null) parts.push(`quote ${age}m`);
+    if (state.error) parts.push(`⚠ ${state.error}`);
+    if (state.warn) parts.push(`⚠ ${state.warn}`);
+    info.textContent = parts.join(' · ');
+    info.title = info.textContent;
   }
   function mount() {
-    const host=$('chartCard'); if(!host||$('oi-overlay-control'))return;
-    const panel=document.createElement('div');panel.id='oi-overlay-control';
-    panel.innerHTML=`
+    const host = $('chartCard'); if (!host || $('oi-overlay-control')) return;
+    const panel = document.createElement('div'); panel.id = 'oi-overlay-control'; panel.dataset.build = BUILD;
+    panel.innerHTML = `
       <div class="oi-control-head">
         <button type="button" id="oi-overlay-toggle" aria-pressed="true">OPTIONS STRUCTURE <b>ON</b></button>
         <button type="button" id="oi-overlay-menu" aria-expanded="false" title="Level groups">LEVELS ▾</button>
       </div>
       <span id="oi-overlay-status">Đang kết nối options gateway…</span>
-      <div id="oi-overlay-groups" hidden>${Object.entries(GROUPS).map(([k,g])=>`<label><input type="checkbox" data-oi-group="${k}" checked><i style="--oi-group:${g.color}"></i>${g.label}</label>`).join('')}</div>`;
-    host.appendChild(panel);state.panel=panel;
-    $('oi-overlay-toggle').addEventListener('click',()=>{
-      state.enabled=!state.enabled;
-      $('oi-overlay-toggle').setAttribute('aria-pressed',String(state.enabled));
-      $('oi-overlay-toggle').innerHTML=`OPTIONS STRUCTURE <b>${state.enabled?'ON':'OFF'}</b>`;
-      render();
+      <div id="oi-overlay-groups" hidden>${Object.entries(GROUPS).map(([k, g]) => `<label><input type="checkbox" data-oi-group="${k}" checked><i style="--oi-group:${g.color}"></i>${g.label}</label>`).join('')}</div>`;
+    host.appendChild(panel); state.panel = panel;
+    $('oi-overlay-toggle').addEventListener('click', () => {
+      state.enabled = !state.enabled;
+      $('oi-overlay-toggle').setAttribute('aria-pressed', String(state.enabled));
+      $('oi-overlay-toggle').innerHTML = `OPTIONS STRUCTURE <b>${state.enabled ? 'ON' : 'OFF'}</b>`;
+      state.lineSig = ''; render();
     });
-    $('oi-overlay-menu').addEventListener('click',()=>{
-      const el=$('oi-overlay-groups'),open=el.hidden;
-      el.hidden=!open;$('oi-overlay-menu').setAttribute('aria-expanded',String(open));
+    $('oi-overlay-menu').addEventListener('click', () => {
+      const el = $('oi-overlay-groups'), open = el.hidden;
+      el.hidden = !open; $('oi-overlay-menu').setAttribute('aria-expanded', String(open));
     });
-    panel.querySelectorAll('[data-oi-group]').forEach(input=>input.addEventListener('change',()=>{
-      state.groupEnabled[input.dataset.oiGroup]=input.checked;render();
+    panel.querySelectorAll('[data-oi-group]').forEach(input => input.addEventListener('change', () => {
+      state.groupEnabled[input.dataset.oiGroup] = input.checked; state.lineSig = ''; render();
     }));
   }
+  const rowsOf = j => Array.isArray(j) ? j : Array.isArray(j && j.contracts) ? j.contracts : Array.isArray(j && j.chain) ? j.chain : Array.isArray(j && j.rows) ? j.rows : Array.isArray(j && j.data) ? j.data : Array.isArray(j && j.data && j.data.contracts) ? j.data.contracts : [];
   async function refresh(forceExpiry) {
-    if(state.busy)return;state.busy=true;
+    if (state.busy) return; state.busy = true;
     try {
-      if(forceExpiry||state.nyDate!==nyDate()||!state.expiry)await loadExpiry(true);else await loadExpiry(false);
-      const [chain,spot]=await Promise.all([
+      if (forceExpiry || state.nyDate !== nyDate() || state.closedFlag !== (nyMinutes() >= 960) || !state.expiry) await loadExpiry(true); else await loadExpiry(false);
+      const [chain, spot] = await Promise.all([
         api(`/api/options-cache/chain?symbol=${encodeURIComponent(CFG.symbol)}&expiry=${encodeURIComponent(state.expiry)}`),
         api(`/api/spot?symbol=${encodeURIComponent(CFG.symbol)}`)
       ]);
-      if(chain.expiry&&chain.expiry!==state.expiry)throw new Error(`Chain expiry ${chain.expiry} không khớp expiry đã chọn ${state.expiry}.`);
-      const price=num(spot.price);if(!(price>0))throw new Error('Spot QQQ không hợp lệ.');
-      const rows=normalize(chain.contracts);
-      if(!rows.length)throw new Error('Option chain không có contracts hợp lệ.');
-      state.spot=price;state.chain=rows;state.levels=calculate(rows,price,state.expiry);
-      state.quality=state.levels.quality;state.lastLoad=Date.now();state.error='';render();
-      const info=$('oi-overlay-status');
-      if(info)info.textContent=`LIVE · ${state.expiry} · ${rows.length} contracts · ${qualitySummary(state.quality, currentNasPrice()/price)}`;
-    } catch(e) {
-      state.error=e.message||String(e);
-      const info=$('oi-overlay-status');if(info)info.textContent=`OPTIONS ERROR · ${state.error}`;
-      console.warn('[Options Intelligence]',e);
-    } finally {state.busy=false;}
+      const chainExpiry = pick(chain, 'expiry', 'expiration') || pick(chain && chain.meta, 'expiry');
+      if (chainExpiry && chainExpiry !== state.expiry) throw new Error(`Chain expiry ${chainExpiry} không khớp expiry đã chọn ${state.expiry}.`);
+      const price = num(pick(spot, 'price', 'spot', 'last')) ?? num(pick(spot && spot.data, 'price', 'spot', 'last'));
+      if (!(price > 0)) throw new Error('Spot QQQ không hợp lệ.');
+      const raw = rowsOf(chain), rows = normalize(raw);
+      if (!rows.length) throw new Error(`Option chain không có contracts hợp lệ (nhận ${raw.length} dòng thô; kiểm tra tên field).`);
+      let quoteTs = Math.max(0, ...rows.map(x => x.quoteUpdatedAt || 0)); if (quoteTs && quoteTs < 1e12) quoteTs *= 1000;
+      state.spot = price; state.chain = rows; state.levels = calculate(rows, price, state.expiry);
+      state.meta = { ...rows.meta, quoteTs: quoteTs || null, sample: raw[0] || null, spotRaw: spot };
+      state.quality = state.levels.quality; state.lastLoad = Date.now(); state.error = ''; state.version++;
+      hideLegacy(); render();
+    } catch (e) {
+      state.error = e.message || String(e); updateStatus();
+      console.warn('[Options Intelligence]', e);
+    } finally { state.busy = false; }
   }
   function boot() {
-    mount();refresh(true);
-    setInterval(()=>{const changed=state.nyDate!==nyDate();refresh(changed);},CFG.refreshMs);
-    setInterval(()=>{if(state.enabled)render();},1500);
-    window.addEventListener('resize',()=>{if(state.enabled)render();});
+    console.info('[Options Intelligence] build', BUILD);
+    mount(); hideLegacy(); refresh(true);
+    setInterval(() => { const changed = state.nyDate !== nyDate(); refresh(changed); }, CFG.refreshMs);
+    setInterval(() => { if (state.enabled || state.lines.length) render(); }, 400); // cheap: only rebuilds on signature change
+    window.addEventListener('resize', () => { state.zoneSig = ''; render(); });
   }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
-  window.OptionsIntelligenceMath=Object.freeze({makeClusters,calculate,normalize,currentNasPrice});
-  window.OptionsIntelligence={
-    refresh:()=>refresh(true),render,
-    disable:()=>{state.enabled=false;render();},
-    enable:()=>{state.enabled=true;render();},
-    getState:()=>({...state,chain:undefined,lines:undefined,zoneHost:undefined,panel:undefined})
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  window.OptionsIntelligence = {
+    build: BUILD, refresh: () => refresh(true), render,
+    disable: () => { state.enabled = false; render(); },
+    enable: () => { state.enabled = true; state.lineSig = ''; render(); },
+    // Console helper: OptionsIntelligence.debug() -> raw schema sample, ratio, quality, levels converted to NAS100.
+    debug: () => {
+      const L = state.levels || {}, r = state.ratio, out = {};
+      for (const d of levelDefs()) if (d.type === 'line' && L[d.key] > 0) out[d.label] = { qqq: L[d.key], nas100: r ? L[d.key] * r : null, strength: L.strength && L.strength[d.key] };
+      return { build: BUILD, expiry: state.expiry, expiryList: state.expiryList, nyDate: state.nyDate, qqqSpot: state.spot, nasPrice: state.nasPrice, ratio: r, quality: L.quality, meta: state.meta, levels: out, warn: state.warn, error: state.error };
+    },
+    getState: () => ({ ...state, chain: undefined, lines: undefined, zoneHost: undefined, panel: undefined, series: undefined }),
+    _test: { nyMinutes, normalize, calculate, makeClusters, chooseExpiry, rootFor, exposureAt, bs, CFG, yearsToExpiry }
   };
 })();

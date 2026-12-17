@@ -8,7 +8,7 @@
 .oi-control-head{display:flex;align-items:center;gap:6px}
 #oi-overlay-control button{border:1px solid rgba(103,184,255,.35);border-radius:5px;padding:5px 8px;background:rgba(45,105,145,.16);color:#bde8ff;font:700 10px "Space Grotesk",sans-serif;letter-spacing:.06em;cursor:pointer;white-space:nowrap}
 #oi-overlay-control button[aria-pressed="false"]{opacity:.55}
-#oi-overlay-control #oi-overlay-status{overflow-wrap:anywhere;white-space:normal;color:#90a9bf;font-size:10px;line-height:1.5}
+#oi-overlay-control #oi-overlay-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#90a9bf;font-size:10px}
 #oi-overlay-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding-top:7px;border-top:1px solid rgba(103,184,255,.16)}
 #oi-overlay-groups[hidden]{display:none}
 #oi-overlay-groups label{display:flex;align-items:center;gap:6px;color:#c2d3e2;font-size:10px;cursor:pointer;white-space:nowrap}
