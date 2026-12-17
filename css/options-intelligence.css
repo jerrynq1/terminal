@@ -1,0 +1,7 @@
+/* Options Intelligence chart overlay */
+#chartCard{position:relative}
+#oi-overlay-control{position:absolute;z-index:30;top:42px;right:14px;display:flex;align-items:center;gap:10px;max-width:min(560px,calc(100% - 28px));padding:7px 10px;border:1px solid rgba(103,184,255,.28);border-radius:8px;background:rgba(5,12,23,.92);backdrop-filter:blur(8px);font:11px/1.4 "Space Grotesk",sans-serif;color:#a9bfd3;pointer-events:auto}
+#oi-overlay-control button{border:1px solid rgba(103,184,255,.35);border-radius:5px;padding:5px 8px;background:rgba(45,105,145,.16);color:#bde8ff;font:700 10px "Space Grotesk",sans-serif;letter-spacing:.06em;cursor:pointer;white-space:nowrap}
+#oi-overlay-control button[aria-pressed="false"]{opacity:.55}
+#oi-overlay-control span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:700px){#oi-overlay-control{top:38px;left:8px;right:8px;max-width:none;font-size:9px}}
