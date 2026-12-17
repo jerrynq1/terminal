@@ -2,7 +2,7 @@
 #chartCard{position:relative}
 #chart{position:relative}
 #oi-zone-layer{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden}
-.oi-zone{position:absolute;left:0;right:0;min-height:2px;border-top:1px solid rgba(255,255,255,.20);border-bottom:1px solid rgba(255,255,255,.20);box-sizing:border-box}
+.oi-zone{position:absolute;left:0;right:0;min-height:2px;border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12);box-sizing:border-box}
 .oi-zone-tag{position:absolute;right:8px;top:1px;padding:1px 5px;border-radius:3px;background:rgba(5,10,19,.78);color:#dbeafe;font:9px/1.35 "Space Grotesk",sans-serif;letter-spacing:.04em;white-space:nowrap}
 #oi-overlay-control{position:absolute;z-index:30;top:42px;right:14px;display:flex;flex-direction:column;gap:6px;width:min(420px,calc(100% - 28px));padding:8px 10px;border:1px solid rgba(103,184,255,.28);border-radius:8px;background:rgba(5,12,23,.94);backdrop-filter:blur(8px);font:11px/1.4 "Space Grotesk",sans-serif;color:#a9bfd3;pointer-events:auto}
 .oi-control-head{display:flex;align-items:center;gap:6px}
@@ -18,3 +18,5 @@
   #oi-overlay-control{top:38px;left:8px;right:8px;width:auto;max-width:none;font-size:9px}
   #oi-overlay-groups{grid-template-columns:1fr 1fr}
 }
+
+#oi-overlay-groups .oi-detail{grid-column:1/-1;border-top:1px dashed rgba(103,184,255,.16);padding-top:6px;white-space:normal}

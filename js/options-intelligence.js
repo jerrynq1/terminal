@@ -6,11 +6,11 @@
   'use strict';
 
   const API = 'https://api.gexadecimal.dev';
-  const BUILD = 'OI-2026.12.18-r3';
+  const BUILD = 'OI-2026.12.18-r4';
   const CFG = {
     symbol: 'QQQ', refreshMs: 60_000, expiriesRefreshMs: 300_000,
     riskFreeRate: 0.04, dividendYield: 0.0045,
-    zonePercentile: 0.68, maxClusters: 3,
+    zonePercentile: 0.90, maxClusters: 2, maxZoneSteps: 5, zoneReach: 2.5, mergePct: 0.0006, weakBelow: 40,
     // Modelling assumption (NOT observed dealer inventory): sign applied to Call / Put exposure.
     sign: { call: 1, put: -1 },
     minCoverage: 0.5, minModelContracts: 10, staleAfterMs: 5 * 60_000,
@@ -27,7 +27,7 @@
     enabled: true, expiry: null, expiryList: [], spot: null, chain: [], lines: [],
     lastLoad: 0, lastExpiryLoad: 0, busy: false, error: '', levels: null,
     quality: null, nyDate: '', groupEnabled: Object.fromEntries(Object.keys(GROUPS).map(k => [k, true])),
-    zoneHost: null, panel: null, closedFlag: false, series: null, lineSig: '', zoneSig: '', version: 0, meta: null, nasPrice: null, ratio: null, warn: ''
+    zoneHost: null, panel: null, closedFlag: false, detail: false, series: null, lineSig: '', zoneSig: '', version: 0, meta: null, nasPrice: null, ratio: null, warn: ''
   };
   const $ = id => document.getElementById(id);
   const num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
@@ -147,7 +147,7 @@
     };
     const groups = []; let cur = null;
     for (const x of sorted) {
-      if (!cur || x.strike - cur.last > step * 1.6) {
+      if (!cur || x.strike - cur.last > step * 1.6 || x.strike - cur.first > step * (CFG.maxZoneSteps - 1)) {
         cur = { first: x.strike, last: x.strike, total: 0, peak: x.value, peakStrike: x.strike, n: 0 };
         groups.push(cur);
       }
@@ -282,9 +282,9 @@
     const posZones = makeClusters(perStrike.filter(x => x.netGex > 0).map(x => ({ strike: x.strike, value: x.netGex })), gexThreshold, CFG.maxClusters, strikeSet);
     const negZones = makeClusters(perStrike.filter(x => x.netGex < 0).map(x => ({ strike: x.strike, value: Math.abs(x.netGex) })), gexThreshold, CFG.maxClusters, strikeSet);
     const oiEntries = perStrike.filter(x => x.oi !== null).map(x => ({ strike: x.strike, value: x.oi }));
-    const oiZones = makeClusters(oiEntries, percentile(oiEntries.map(x => x.value), .78), CFG.maxClusters, strikeSet);
+    const oiZones = makeClusters(oiEntries, percentile(oiEntries.map(x => x.value), .92), CFG.maxClusters, strikeSet);
     const volEntries = perStrike.filter(x => x.volume !== null).map(x => ({ strike: x.strike, value: x.volume }));
-    const volZones = makeClusters(volEntries, percentile(volEntries.map(x => x.value), .90), CFG.maxClusters, strikeSet);
+    const volZones = makeClusters(volEntries, percentile(volEntries.map(x => x.value), .96), CFG.maxClusters, strikeSet);
     const anomaly = perStrike.filter(x => x.volume !== null && x.oi !== null)
       .map(x => ({ strike: x.strike, ratio: x.oi > 0 ? x.volume / x.oi : (x.volume > 0 ? Infinity : 0), volume: x.volume, oi: x.oi }))
       .filter(x => x.volume > 0 && x.ratio >= 3).sort((a, b) => b.ratio - a.ratio).slice(0, 5);
@@ -386,10 +386,10 @@
       line('EXPECTED -1σ', 'expectedLow', 'volatility', '#4bd6b0', 1),
       line('EXPECTED +2σ', 'expectedHigh2', 'volatility', '#80c9b4', 1),
       line('EXPECTED -2σ', 'expectedLow2', 'volatility', '#80c9b4', 1),
-      zone('POSITIVE GEX', 'positiveGexZones', 'gamma', 'rgba(66,214,164,.18)'),
-      zone('NEGATIVE GEX', 'negativeGexZones', 'gamma', 'rgba(255,104,125,.18)'),
-      zone('OI CLUSTER', 'oiZones', 'positioning', 'rgba(177,140,255,.16)'),
-      zone('VOLUME CLUSTER', 'volumeZones', 'flow', 'rgba(91,184,255,.15)')
+      zone('POSITIVE GEX', 'positiveGexZones', 'gamma', 'rgba(66,214,164,.10)'),
+      zone('NEGATIVE GEX', 'negativeGexZones', 'gamma', 'rgba(255,104,125,.10)'),
+      zone('OI CLUSTER', 'oiZones', 'positioning', 'rgba(177,140,255,.10)'),
+      zone('VOLUME CLUSTER', 'volumeZones', 'flow', 'rgba(91,184,255,.09)')
     ];
   }
   const groupOk = (g, q) => !q ? false : g === 'gamma' || g === 'dealer' ? q.okModel : g === 'positioning' ? q.okOi : g === 'flow' ? q.okVolume : g === 'volatility' ? q.okVol : true;
@@ -413,7 +413,10 @@
     const out = [];
     for (const d of levelDefs()) {
       if (d.type !== 'zone' || !state.groupEnabled[d.group] || !groupOk(d.group, L.quality)) continue;
+      if (!state.detail && (d.key === 'oiZones' || d.key === 'volumeZones')) continue;
+      const reach = CFG.zoneReach * (L.expectedMove || state.spot * .01);
       (L[d.key] || []).forEach((z, i) => {
+        if (Math.abs((z.low + z.high) / 2 - state.spot) > reach) return;
         const a = cs.priceToCoordinate(z.low * ratio), b = cs.priceToCoordinate(z.high * ratio);
         if (a === null || b === null || !Number.isFinite(a) || !Number.isFinite(b)) return;
         const h = Math.abs(a - b), mid = (a + b) / 2, height = Math.max(CFG.minZonePx, h);
@@ -433,16 +436,35 @@
     if (reason) { clearLines(); clearZones(); if (host) host.style.display = 'none'; updateStatus(); return; }
     const L = state.levels, ratio = state.ratio;
     if (host) host.style.display = 'block';
-    const lineSig = [state.version, ratio.toFixed(3), Object.values(state.groupEnabled).map(Number).join(''), state.enabled].join('|');
+    const lineSig = [state.version, ratio.toFixed(3), Object.values(state.groupEnabled).map(Number).join(''), state.enabled, state.detail].join('|');
     if (lineSig !== state.lineSig) {
       clearLines(); state.lineSig = lineSig;
+      const items = [];
       for (const d of levelDefs()) {
         if (d.type !== 'line' || !state.groupEnabled[d.group] || !groupOk(d.group, L.quality)) continue;
         const v = L[d.key]; if (!(v > 0)) continue;
-        const st = L.strength && L.strength[d.key], w = st && st.tier === 'STRONG' ? Math.min(4, d.weight + 1) : d.weight;
-        addPriceLine(v * ratio, d.label + (st ? ` ·${st.score}` : ''), d.color, w, st ? st.tier === 'WEAK' : d.weight === 1);
+        const st = L.strength && L.strength[d.key], score = st ? st.score : 50;
+        if (!state.detail) {
+          if (/2σ/.test(d.label)) continue;
+          if (st && score < CFG.weakBelow && !['gammaFlip', 'maxPain'].includes(d.key)) continue;
+        }
+        items.push({ price: v * ratio, label: d.label, color: d.color, weight: d.weight, score, tier: st && st.tier, scored: !!st });
       }
-      if (state.groupEnabled.flow && groupOk('flow', L.quality)) (L.anomaly || []).forEach((x, i) => addPriceLine(x.strike * ratio, `VOL/OI ANOMALY ${i + 1}`, '#7dd3fc', 1, true));
+      if (state.detail && state.groupEnabled.flow && groupOk('flow', L.quality))
+        (L.anomaly || []).slice(0, 2).forEach((x, i) => items.push({ price: x.strike * ratio, label: `VOL/OI ANOMALY ${i + 1}`, color: '#7dd3fc', weight: 1, score: 0, scored: false }));
+      // Coincident levels share ONE line + label instead of stacking labels on the same price.
+      items.sort((a, b) => a.price - b.price);
+      const merged = []; const tol = ratio * state.spot * CFG.mergePct;
+      for (const it of items) {
+        const g = merged[merged.length - 1];
+        if (g && it.price - g.items[g.items.length - 1].price <= tol) g.items.push(it); else merged.push({ items: [it] });
+      }
+      for (const g of merged) {
+        const best = g.items.slice().sort((a, b) => b.score - a.score)[0];
+        const names = g.items.map(i => i.label.replace(' WALL', '')), shown = names.slice(0, 3).join(' + ') + (names.length > 3 ? ` +${names.length - 3}` : '');
+        const strong = best.tier === 'STRONG' || g.items.length >= 3;
+        addPriceLine(best.price, shown + (best.scored ? ` ·${best.score}` : ''), best.color, Math.min(4, best.weight + (strong ? 1 : 0)), best.scored ? best.tier === 'WEAK' : best.weight === 1);
+      }
     }
     if (host) {
       const zones = computeZones(L, ratio), sig = JSON.stringify(zones) + '|' + host.style.right;
@@ -481,7 +503,7 @@
         <button type="button" id="oi-overlay-menu" aria-expanded="false" title="Level groups">LEVELS ▾</button>
       </div>
       <span id="oi-overlay-status">Đang kết nối options gateway…</span>
-      <div id="oi-overlay-groups" hidden>${Object.entries(GROUPS).map(([k, g]) => `<label><input type="checkbox" data-oi-group="${k}" checked><i style="--oi-group:${g.color}"></i>${g.label}</label>`).join('')}</div>`;
+      <div id="oi-overlay-groups" hidden>${Object.entries(GROUPS).map(([k, g]) => `<label><input type="checkbox" data-oi-group="${k}" checked><i style="--oi-group:${g.color}"></i>${g.label}</label>`).join('')}<label class="oi-detail"><input type="checkbox" id="oi-detail"><i style="--oi-group:#8aa4ba"></i>Chi tiết (level yếu, ±2σ, anomaly, cluster OI/Vol)</label></div>`;
     host.appendChild(panel); state.panel = panel;
     $('oi-overlay-toggle').addEventListener('click', () => {
       state.enabled = !state.enabled;
@@ -493,6 +515,7 @@
       const el = $('oi-overlay-groups'), open = el.hidden;
       el.hidden = !open; $('oi-overlay-menu').setAttribute('aria-expanded', String(open));
     });
+    $('oi-detail').addEventListener('change', e => { state.detail = e.target.checked; state.lineSig = ''; state.zoneSig = ''; render(); });
     panel.querySelectorAll('[data-oi-group]').forEach(input => input.addEventListener('change', () => {
       state.groupEnabled[input.dataset.oiGroup] = input.checked; state.lineSig = ''; render();
     }));

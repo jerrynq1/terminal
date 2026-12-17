@@ -57,4 +57,13 @@ T('level strength is 0-100, tiered, and strongest wall scores above a diffuse on
   const F=t.calculate(flat,spot,exp);
   assert(st.callWall.concentration>F.strength.callWall.concentration,'peaked OI > flat OI');
 });
+T('no zone is wider than maxZoneSteps strikes, even if many adjacent strikes qualify',()=>{
+  const strikes=Array.from({length:60},(_,i)=>600+i),e=strikes.map(k=>({strike:k,value:10}));
+  const z=t.makeClusters(e,5,10,strikes);assert(z.length>1);
+  for(const c of z)assert(c.high-c.low<=t.CFG.maxZoneSteps+1,'zone width '+(c.high-c.low));
+});
+T('real-size chain produces at most 2 zones per type',()=>{
+  const spot=660,L=t.calculate(t.normalize(chain(spot)),spot,exp);
+  for(const k of['positiveGexZones','negativeGexZones','oiZones','volumeZones'])assert(L[k].length<=2,k);
+});
 console.log('\n'+passed+' options-intelligence checks passed.');process.exit(process.exitCode||0);
