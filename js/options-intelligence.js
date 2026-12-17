@@ -92,7 +92,7 @@
       side: String(x.side || '').toUpperCase(), strike: num(x.strike),
       oi: num(x.openInterest), volume: num(x.volume), gamma: num(x.gamma),
       delta: num(x.delta), theta: num(x.theta), vega: num(x.vega),
-      iv: num(x.iv), multiplier: num(x.multiplier) || 100,
+      iv: num(x.iv), multiplier: num(x.multiplier),
       bid: num(x.bid), ask: num(x.ask), quoteUpdatedAt: num(x.quoteUpdatedAt)
     })).filter(x => (x.side === 'C' || x.side === 'P') && x.strike > 0);
   }
@@ -101,32 +101,46 @@
     for (const x of rows) { const v = valueFn(x); if (Number.isFinite(v)) m.set(x.strike, (m.get(x.strike) || 0) + v); }
     return m;
   };
-  const topKey = map => [...map.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const topKey = map => [...map.entries()].filter(([,v])=>Number.isFinite(v)&&v>0).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const percentile = (arr, p) => {
     const a = arr.filter(Number.isFinite).sort((x, y) => x - y);
     return a.length ? a[Math.min(a.length - 1, Math.floor((a.length - 1) * p))] : 0;
   };
-  function makeClusters(entries, threshold, max = CFG.maxClusters) {
+  function makeClusters(entries, threshold, max = CFG.maxClusters, strikeLadder = null) {
     if (!(threshold > 0)) return [];
-    const sorted = entries.filter(x => x.value > 0 && x.value >= threshold).sort((a, b) => a.strike - b.strike);
+    // Use the complete chain strike ladder so a one-strike cluster can use its
+    // real neighboring strikes as boundaries instead of collapsing to a 2px line.
+    const ladder = [...new Set((strikeLadder || entries.map(x=>x.strike))
+      .filter(x => Number.isFinite(x) && x > 0))].sort((a,b)=>a-b);
+    if (ladder.length < 2) return [];
+    const gaps = ladder.slice(1).map((v,i)=>v-ladder[i]).filter(v=>v>0);
+    if (!gaps.length) return [];
+    const step = percentile(gaps, .5);
+    const sorted = entries.filter(x => Number.isFinite(x.value) && x.value > 0 && x.value >= threshold)
+      .sort((a, b) => a.strike - b.strike);
     if (!sorted.length) return [];
-    const gaps = [...new Set(entries.map(x => x.strike))].sort((a,b)=>a-b);
-    const step = gaps.length > 1 ? percentile(gaps.slice(1).map((v,i)=>v-gaps[i]), .5) : 5;
     const groups = []; let cur = null;
     for (const x of sorted) {
       if (!cur || x.strike - cur.last > step * 1.6) {
-        cur = { low: x.strike, high: x.strike, total: 0, peak: x.value, peakStrike: x.strike, last: x.strike };
+        cur = { first: x.strike, last: x.strike, total: 0, peak: x.value, peakStrike: x.strike };
         groups.push(cur);
       }
-      cur.high = x.strike; cur.last = x.strike; cur.total += x.value;
+      cur.last = x.strike; cur.total += x.value;
       if (x.value > cur.peak) { cur.peak = x.value; cur.peakStrike = x.strike; }
     }
-    return groups.sort((a,b)=>b.total-a.total).slice(0,max).map(({low,high,total,peak,peakStrike})=>({low,high,total,peak,peakStrike}));
+    const withBounds = groups.map(g => {
+      const loIndex = ladder.indexOf(g.first), hiIndex = ladder.indexOf(g.last);
+      const prevGap = loIndex > 0 ? ladder[loIndex] - ladder[loIndex-1] : (ladder[1] - ladder[0]);
+      const nextGap = hiIndex < ladder.length-1 ? ladder[hiIndex+1] - ladder[hiIndex] : (ladder[ladder.length-1] - ladder[ladder.length-2]);
+      return { low: g.first - prevGap/2, high: g.last + nextGap/2,
+        total: g.total, peak: g.peak, peakStrike: g.peakStrike };
+    }).filter(z => Number.isFinite(z.low) && Number.isFinite(z.high) && z.high > z.low);
+    return withBounds.sort((a,b)=>b.total-a.total).slice(0,max);
   }
   function exposureAt(rows, S, T, kind) {
     let total = 0;
     for (const x of rows) {
-      if (!(x.oi > 0 && x.iv > 0)) continue;
+      if (!(x.oi > 0 && x.iv > 0 && x.multiplier > 0)) continue;
       const now = bs(x.side, S, x.strike, T, x.iv);
       if (kind === 'gamma') total += (x.side === 'C' ? 1 : -1) * now.gamma * x.oi * x.multiplier * S * S * .01;
       else if (kind === 'delta') total += now.delta * x.oi * x.multiplier * S;
@@ -151,7 +165,7 @@
   }
   function calculate(rows, spot, expiry) {
     const oiRows = rows.filter(x => x.oi !== null && x.oi >= 0);
-    const modelRows = oiRows.filter(x => x.oi > 0 && x.iv !== null && x.iv > 0);
+    const modelRows = oiRows.filter(x => x.oi > 0 && x.iv !== null && x.iv > 0 && x.multiplier > 0);
     const oiCoverage = rows.length ? oiRows.length / rows.length : 0;
     const ivCoverage = rows.length ? rows.filter(x => x.iv > 0).length / rows.length : 0;
     const validGamma = rows.filter(x => x.gamma !== null && x.gamma > 0).length;
@@ -168,11 +182,11 @@
     const perStrike = [];
     for (const strike of strikeSet) {
       const contracts = rows.filter(x => x.strike === strike);
-      let gc=0,gp=0,dg=0,vg=0,cg=0,oi=0,vol=0;
+      let gc=0,gp=0,dg=0,vg=0,cg=0,oi=0,vol=0,oiKnown=0,volKnown=0;
       for (const x of contracts) {
         if (x.oi !== null && x.oi >= 0) {
-          oi += x.oi;
-          if (x.oi > 0 && x.iv > 0) {
+          oi += x.oi; oiKnown++;
+          if (x.oi > 0 && x.iv > 0 && x.multiplier > 0) {
             const model = bs(x.side, spot, x.strike, T, x.iv);
             const gamma = x.gamma > 0 ? x.gamma : model.gamma; // zero API gamma is treated as unavailable for model-based estimate
             const g = gamma * x.oi * x.multiplier * spot * spot * .01;
@@ -187,38 +201,46 @@
             cg += charm * x.oi * x.multiplier;
           }
         }
-        if (x.volume !== null && x.volume >= 0) vol += x.volume;
+        if (x.volume !== null && x.volume >= 0) { vol += x.volume; volKnown++; }
       }
       gexCall.set(strike,gc); gexPut.set(strike,gp); gexNet.set(strike,gc-gp);
       deltaGross.set(strike,Math.abs(dg)); vannaGross.set(strike,Math.abs(vg)); charmGross.set(strike,Math.abs(cg));
-      perStrike.push({strike,callGex:gc,putGex:gp,netGex:gc-gp,oi,volume:vol});
+      perStrike.push({strike,callGex:gc,putGex:gp,netGex:gc-gp,
+        oi:oiKnown?oi:null,oiKnownContracts:oiKnown,volume:volKnown?vol:null,volumeKnownContracts:volKnown});
     }
     const callWall=topKey(oiCall), putWall=topKey(oiPut), callGammaWall=topKey(gexCall), putGammaWall=topKey(gexPut);
     const callVolumeWall=topKey(volCall), putVolumeWall=topKey(volPut);
-    const pain = strikeSet.map(settle => {
+    const hasPositiveOI=oiRows.some(x=>x.oi>0);
+    const multiplierComplete=oiRows.every(x=>x.oi===0||x.multiplier>0);
+    const pain = hasPositiveOI && multiplierComplete ? strikeSet.map(settle => {
       let payout=0;
       for(const x of oiRows) payout += (x.side==='C'?Math.max(0,settle-x.strike):Math.max(0,x.strike-settle))*x.oi*x.multiplier;
       return {strike:settle,payout};
-    }).sort((a,b)=>a.payout-b.payout)[0]?.strike ?? null;
+    }).sort((a,b)=>a.payout-b.payout)[0]?.strike ?? null : null;
     const gammaFlip = modelRows.length ? rootFor(modelRows,spot,T,'gamma') : null;
     const deltaFlip = modelRows.length ? rootFor(modelRows,spot,T,'delta') : null;
-    const strongestGamma = perStrike.slice().sort((a,b)=>Math.abs(b.netGex)-Math.abs(a.netGex))[0]?.strike ?? null;
+    const strongestGamma = perStrike.filter(x=>Math.abs(x.netGex)>0).sort((a,b)=>Math.abs(b.netGex)-Math.abs(a.netGex))[0]?.strike ?? null;
     const vannaWall = topKey(vannaGross), charmWall = topKey(charmGross);
     const atm = rows.filter(x=>x.iv>0).sort((a,b)=>Math.abs(a.strike-spot)-Math.abs(b.strike-spot))[0];
     const atmIV = atm ? atm.iv : null;
     const move = atmIV && T>0 ? spot*atmIV*Math.sqrt(T) : null;
     const gexAbs=perStrike.map(x=>Math.abs(x.netGex));
-    const gexThreshold=percentile(gexAbs,CFG.zonePercentile);
-    const posZones=makeClusters(perStrike.filter(x=>x.netGex>0).map(x=>({strike:x.strike,value:x.netGex})),gexThreshold);
-    const negZones=makeClusters(perStrike.filter(x=>x.netGex<0).map(x=>({strike:x.strike,value:Math.abs(x.netGex)})),gexThreshold);
-    const oiEntries=perStrike.map(x=>({strike:x.strike,value:x.oi}));
-    const oiZones=makeClusters(oiEntries,percentile(oiEntries.map(x=>x.value),.78));
-    const volEntries=perStrike.map(x=>({strike:x.strike,value:x.volume}));
-    const volZones=makeClusters(volEntries,percentile(volEntries.map(x=>x.value),.90));
-    const anomaly=perStrike.map(x=>({strike:x.strike,ratio:x.oi>0?x.volume/x.oi:(x.volume>0?Infinity:0),volume:x.volume,oi:x.oi}))
-      .filter(x=>x.volume>0&&x.ratio>=3).sort((a,b)=>b.ratio-a.ratio).slice(0,5);
+    const gexThreshold=percentile(gexAbs.filter(x=>x>0),CFG.zonePercentile);
+    const posZones=makeClusters(perStrike.filter(x=>x.netGex>0).map(x=>({strike:x.strike,value:x.netGex})),gexThreshold,CFG.maxClusters,strikeSet);
+    const negZones=makeClusters(perStrike.filter(x=>x.netGex<0).map(x=>({strike:x.strike,value:Math.abs(x.netGex)})),gexThreshold,CFG.maxClusters,strikeSet);
+    const oiEntries=perStrike.filter(x=>x.oi!==null).map(x=>({strike:x.strike,value:x.oi}));
+    const oiZones=makeClusters(oiEntries,percentile(oiEntries.map(x=>x.value).filter(x=>x>0),.78),CFG.maxClusters,strikeSet);
+    const volEntries=perStrike.filter(x=>x.volume!==null).map(x=>({strike:x.strike,value:x.volume}));
+    const volZones=makeClusters(volEntries,percentile(volEntries.map(x=>x.value).filter(x=>x>0),.90),CFG.maxClusters,strikeSet);
+    const anomaly=perStrike.map(x=>({strike:x.strike,
+      ratio:x.oi===null?null:(x.oi>0?x.volume/x.oi:(x.volume>0?Infinity:0)),volume:x.volume,oi:x.oi}))
+      .filter(x=>x.volume!==null&&x.volume>0&&x.ratio!==null&&x.ratio>=3)
+      .sort((a,b)=>b.ratio-a.ratio).slice(0,5);
     const quality = {
       contracts: rows.length, oiCoverage, ivCoverage,
+      volumeCoverage: rows.length ? rows.filter(x=>x.volume!==null&&x.volume>=0).length/rows.length : 0,
+      multiplierCoverage: rows.length ? rows.filter(x=>x.multiplier!==null&&x.multiplier>0).length/rows.length : 0,
+      validModelCoverage: rows.length ? modelRows.length/rows.length : 0,
       apiGammaCoverage: rows.length ? validGamma/rows.length : 0,
       apiDeltaCoverage: rows.length ? validDelta/rows.length : 0,
       modelContracts: modelRows.length
@@ -228,7 +250,7 @@
       callVolumeWall,putVolumeWall,gammaConcentration:strongestGamma,vannaWall,charmWall,
       atmIV,expectedMove:move,expectedHigh:move?spot+move:null,expectedLow:move?spot-move:null,
       expectedHigh2:move?spot+2*move:null,expectedLow2:move?spot-2*move:null,
-      positiveGexZones:posZones,negativeGexZones:negZones,oiZones,volumeZones,anomaly,
+      positiveGexZones:posZones,negativeGexZones:negZones,oiZones,volumeZones:volZones,anomaly,
       perStrike,quality,T
     };
   }
@@ -238,6 +260,12 @@
     return /NAS100|US100|USTEC|NAS\s*100/.test(s);
   }
   function currentNasPrice() {
+    // Prefer the live cTrader bid when it belongs to the active chart symbol and
+    // the quote is fresh. Fall back to the latest completed/aggregated candle.
+    try {
+      if(typeof CT!=='undefined'&&CT.sym&&CT.sym.req===C.sym&&CT.bid>0&&CT.lastSpot&&Date.now()-CT.lastSpot<=120000)
+        return CT.bid/1e5;
+    } catch(_) {}
     const last=typeof agg!=='undefined'&&Array.isArray(agg)&&agg.length?agg[agg.length-1].close:null;
     return num(last);
   }
@@ -294,11 +322,19 @@
     if(!(low>0&&high>0)||!host)return;
     const a=cs.priceToCoordinate(low*ratio),b=cs.priceToCoordinate(high*ratio);
     if(a===null||b===null||!Number.isFinite(a)||!Number.isFinite(b))return;
-    const top=Math.min(a,b),height=Math.max(2,Math.abs(a-b));
+    const top=Math.min(a,b),height=Math.abs(a-b);
+    // A zone must have a real price interval. Do not disguise a single-price
+    // level as a filled zone; cluster boundaries are computed from strike gaps.
+    if(!(height>0.5))return;
     const el=document.createElement('div');el.className='oi-zone';
     el.style.top=`${top}px`;el.style.height=`${height}px`;el.style.background=color;
     const tag=document.createElement('span');tag.className='oi-zone-tag';tag.textContent=label;
     el.appendChild(tag);host.appendChild(el);
+  }
+  function qualitySummary(q, ratio) {
+    const pct=v=>Number.isFinite(v)?`${Math.round(v*100)}%`:'—';
+    const ratioText=Number.isFinite(ratio)&&ratio>0?ratio.toFixed(4):'—';
+    return `OI ${pct(q.oiCoverage)} · IV ${pct(q.ivCoverage)} · Γ API ${pct(q.apiGammaCoverage)} · Δ API ${pct(q.apiDeltaCoverage)} · Mult ${pct(q.multiplierCoverage)} · Model ${pct(q.validModelCoverage)} · NAS/QQQ ${ratioText}`;
   }
   function render() {
     clearLines();
@@ -324,7 +360,7 @@
     const info=$('oi-overlay-status');
     if(info) {
       const q=L.quality||{};
-      info.textContent=`LIVE · ${state.expiry} · ${q.contracts||0} contracts · OI ${Math.round((q.oiCoverage||0)*100)}% · IV ${Math.round((q.ivCoverage||0)*100)}% · NAS/QQQ ${ratio.toFixed(4)}`;
+      info.textContent=`LIVE · ${state.expiry} · ${q.contracts||0} contracts · ${qualitySummary(q,ratio)}`;
     }
   }
   function mount() {
@@ -367,7 +403,7 @@
       state.spot=price;state.chain=rows;state.levels=calculate(rows,price,state.expiry);
       state.quality=state.levels.quality;state.lastLoad=Date.now();state.error='';render();
       const info=$('oi-overlay-status');
-      if(info)info.textContent=`LIVE · ${state.expiry} · ${rows.length} contracts · OI ${Math.round(state.quality.oiCoverage*100)}% · IV ${Math.round(state.quality.ivCoverage*100)}%`;
+      if(info)info.textContent=`LIVE · ${state.expiry} · ${rows.length} contracts · ${qualitySummary(state.quality, currentNasPrice()/price)}`;
     } catch(e) {
       state.error=e.message||String(e);
       const info=$('oi-overlay-status');if(info)info.textContent=`OPTIONS ERROR · ${state.error}`;
@@ -381,6 +417,7 @@
     window.addEventListener('resize',()=>{if(state.enabled)render();});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+  window.OptionsIntelligenceMath=Object.freeze({makeClusters,calculate,normalize,currentNasPrice});
   window.OptionsIntelligence={
     refresh:()=>refresh(true),render,
     disable:()=>{state.enabled=false;render();},

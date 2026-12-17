@@ -173,6 +173,14 @@
     const a=activeIndicator();if(!XMAP.enabled||!activeOnChart(a)||!XMAP.snapshot||!currentMatchesTarget())return;
     const s=XMAP.snapshot,P=XMAP.settings,sp=sourceSpot(),tp=targetSpot();
     if(!(sp>0&&tp>0)||!Array.isArray(s.dist)||!s.dist.length)return;
+    // The newer Full Options Structure module owns QQQ→NAS100 price levels.
+    // Keep the legacy heatmap/bubbles available, but suppress its duplicate
+    // walls/flip/max-pain/GEX lines while the full structure is enabled.
+    let fullStructureOwnsLevels=false;
+    try {
+      const oi=window.OptionsIntelligence?.getState?.();
+      fullStructureOwnsLevels=XMAP.source==='qqq'&&!!oi?.enabled&&currentMatchesTarget();
+    } catch(_) {}
     const ratio=tp/sp,opacity=P.opacity;
     const rows=s.dist.map(r=>({...r,target:mappedPrice(r.strike)})).filter(r=>Number.isFinite(r.target));
     if(!rows.length)return;
@@ -198,15 +206,15 @@
       }
       ctx.restore();
     }
-    if(P.walls){
+    if(P.walls&&!fullStructureOwnsLevels){
       const cwall=s.callWall?mappedPrice(s.callWall.strike):null,pwall=s.putWall?mappedPrice(s.putWall.strike):null;
       if(cwall!=null)drawLine(cs.priceToCoordinate(cwall),col(4,'#ff5c8a'),'CALL OI WALL',cwall,w,h,1.5,[7,4]);
       if(pwall!=null)drawLine(cs.priceToCoordinate(pwall),col(5,'#35d6b0'),'PUT OI WALL',pwall,w,h,1.5,[7,4]);
     }
-    if(P.flip&&s.flip!=null){const p=mappedPrice(s.flip);if(p!=null)drawLine(cs.priceToCoordinate(p),col(6,'#ffc857'),'GAMMA FLIP',p,w,h,1.8,[8,3]);}
-    if(P.volTrigger&&s.volTrigger!=null){const p=mappedPrice(s.volTrigger);if(p!=null)drawLine(cs.priceToCoordinate(p),col(8,'#43c7e8'),'VOL TRIGGER',p,w,h,1.8,[2,3]);}
-    if(P.maxPain&&s.maxPain?.strike!=null){const p=mappedPrice(s.maxPain.strike);if(p!=null)drawLine(cs.priceToCoordinate(p),col(7,'#b68cff'),'MAX PAIN',p,w,h,1.6,[10,4,2,4]);}
-    if(P.gexCount>0){
+    if(!fullStructureOwnsLevels&&P.flip&&s.flip!=null){const p=mappedPrice(s.flip);if(p!=null)drawLine(cs.priceToCoordinate(p),col(6,'#ffc857'),'GAMMA FLIP',p,w,h,1.8,[8,3]);}
+    if(!fullStructureOwnsLevels&&P.volTrigger&&s.volTrigger!=null){const p=mappedPrice(s.volTrigger);if(p!=null)drawLine(cs.priceToCoordinate(p),col(8,'#43c7e8'),'VOL TRIGGER',p,w,h,1.8,[2,3]);}
+    if(!fullStructureOwnsLevels&&P.maxPain&&s.maxPain?.strike!=null){const p=mappedPrice(s.maxPain.strike);if(p!=null)drawLine(cs.priceToCoordinate(p),col(7,'#b68cff'),'MAX PAIN',p,w,h,1.6,[10,4,2,4]);}
+    if(!fullStructureOwnsLevels&&P.gexCount>0){
       const levels=Array.isArray(s.gexLevels)&&s.gexLevels.length?s.gexLevels:rankGexLevels(s.dist,10).map((r,i)=>({rank:i+1,strike:r.strike,gex:r.gex}));
       levels.slice(0,P.gexCount).forEach((g,i)=>{const p=mappedPrice(g.strike);if(p==null)return;const color=(g.gex||0)>=0?col(0,'#35d59a'):col(1,'#ec557c');drawLine(cs.priceToCoordinate(p),color,`GEX ${g.rank||i+1}`,p,w,h,i<3?1.7:1.1,[3,4]);});
     }
@@ -228,7 +236,7 @@
     if(P.showSourceTag){
       ctx.save();ctx.font='600 10px "Space Grotesk",sans-serif';ctx.textAlign='left';ctx.textBaseline='top';
       const status=s.complete?'FULL CHAIN':'PARTIAL CHAIN';ctx.fillStyle='rgba(4,10,18,.76)';ctx.fillRect(8,8,Math.min(330,w-16),17);
-      ctx.fillStyle='#a8d9e8';ctx.fillText(`${SOURCE_NAME[XMAP.source]} OPTIONS → ${pair()} · ×${ratio.toFixed(4)} · ${status}`,13,11);ctx.restore();
+      ctx.fillStyle='#a8d9e8';ctx.fillText(`${SOURCE_NAME[XMAP.source]} OPTIONS → ${pair()} · ×${ratio.toFixed(4)} · ${status}${fullStructureOwnsLevels?' · FULL STRUCTURE OWNS LEVELS':''}`,13,11);ctx.restore();
     }
   }
   window.drawCrossAssetMap=drawCrossAssetMap;
