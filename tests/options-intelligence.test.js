@@ -66,4 +66,39 @@ T('real-size chain produces at most 2 zones per type',()=>{
   const spot=660,L=t.calculate(t.normalize(chain(spot)),spot,exp);
   for(const k of['positiveGexZones','negativeGexZones','oiZones','volumeZones'])assert(L[k].length<=2,k);
 });
+T('expiry selection modes: nearest / week / N days',()=>{
+  const list=['2026-12-18','2026-12-21','2026-12-22','2026-12-23','2026-12-24','2026-12-28','2027-01-15'],now=new Date('2026-12-18T15:00:00Z'); // Fri 10:00 ET
+  assert.deepStrictEqual(t.selectExpiries(list,'nearest',now),['2026-12-18']);
+  assert.deepStrictEqual(t.selectExpiries(list,'week',now),['2026-12-18']);              // Friday -> only today
+  const mon=new Date('2026-12-21T15:00:00Z');
+  assert.deepStrictEqual(t.selectExpiries(list,'week',mon),['2026-12-21','2026-12-22','2026-12-23','2026-12-24']);
+  assert.deepStrictEqual(t.selectExpiries(list,'d7',now),['2026-12-18','2026-12-21','2026-12-22','2026-12-23','2026-12-24']);
+  assert.strictEqual(t.selectExpiries(list,'d30',now).includes('2027-01-15'),true);
+  assert.deepStrictEqual(t.selectExpiries([],'d7',now),[]);
+});
+T('ratio is frozen outside the session and live inside it',()=>{
+  const now=Date.now(),base={live:41.30,locked:41.09,lockedTs:now-3600e3,now};
+  assert.deepStrictEqual(t.resolveRatio({...base,mode:'auto',open:true}),{ratio:41.30,source:'live'});
+  assert.deepStrictEqual(t.resolveRatio({...base,mode:'auto',open:false}),{ratio:41.09,source:'locked-close'});
+  assert.strictEqual(t.resolveRatio({...base,mode:'live',open:false}).ratio,41.30);
+  assert.strictEqual(t.resolveRatio({...base,mode:'locked',open:true}).ratio,41.09);
+  assert.strictEqual(t.resolveRatio({...base,mode:'auto',open:false,locked:null}).ratio,41.30);          // nothing stored -> live fallback
+  assert.strictEqual(t.resolveRatio({...base,mode:'auto',open:false,lockedTs:now-9*86400e3}).ratio,41.30); // too old -> ignored
+});
+T('NY session: open 09:30-16:00 ET on weekdays only',()=>{
+  assert.strictEqual(t.nySession(new Date('2026-12-18T14:29:00Z')).open,false); // 09:29
+  assert.strictEqual(t.nySession(new Date('2026-12-18T14:30:00Z')).open,true);  // 09:30
+  assert.strictEqual(t.nySession(new Date('2026-12-18T20:59:00Z')).open,true);  // 15:59
+  assert.strictEqual(t.nySession(new Date('2026-12-18T21:00:00Z')).open,false); // 16:00
+  assert.strictEqual(t.nySession(new Date('2026-12-19T16:00:00Z')).open,false); // Saturday
+});
+T('multi-expiry aggregation sums strikes across expiries and stays fast',()=>{
+  const spot=660,mk=d=>{const T0=t.yearsToExpiry(d);return t.normalize(chain(spot)).map(x=>({...x,exp:d,T:T0}));};
+  const e1=exp,e2=new Date(Date.now()+5*86400000).toISOString().slice(0,10),e3=new Date(Date.now()+9*86400000).toISOString().slice(0,10);
+  const one=t.calculate(mk(e1),spot,e1),s0=Date.now(),multi=t.calculate([...mk(e1),...mk(e2),...mk(e3)],spot,e1),ms=Date.now()-s0;
+  const k=Math.round(spot),a=one.perStrike.find(x=>x.strike===k),b=multi.perStrike.find(x=>x.strike===k);
+  assert(Math.abs(b.oi-3*a.oi)<1e-6,'OI summed over 3 expiries');
+  assert(multi.expectedMove>0&&Math.abs(multi.expectedMove-one.expectedMove)<1e-4*one.expectedMove,'expected move uses nearest expiry');
+  assert(ms<4000,'multi-expiry calc took '+ms+'ms');
+});
 console.log('\n'+passed+' options-intelligence checks passed.');process.exit(process.exitCode||0);

@@ -58,3 +58,9 @@ Zones are translucent chart overlays; price levels are Lightweight Charts price 
 - **Level Strength (0-100):** 60% concentration (dominance vs next strikes, or steepness of the exposure crossing for flips, or Max Pain payout depth), 25% proximity to spot in expected-move units, 15% confluence with other levels (within 0.15% of price). Tiers: STRONG >= 70, MEDIUM 40-69, WEAK < 40. Shown as `·score` in each line label; STRONG lines are thicker, WEAK lines dashed. Full breakdown via `OptionsIntelligence.debug()`.
 - Strength is a ranking of model-derived levels, not a probability of support/resistance.
 - Risk-free rate (4%) and dividend yield (0.45%) remain approximate model inputs.
+
+## Build OI-2026.12.18-r6
+
+- **NAS/QQQ ratio lock:** QQQ trades 09:30-16:00 ET (Mon-Fri) while NAS100 trades ~24h. Modes: *Auto* (live in session, frozen at the last in-session ratio when closed), *Live*, *Locked* (button "Khoá tỷ lệ tại giá hiện tại"). The last in-session ratio is stored in `localStorage` (`oi-ratio-lock`, ignored if older than 6 days); if none exists the live ratio is used and the status line says so. US market holidays are not detected (treated as a normal weekday).
+- **Multi-expiry aggregation:** *Gần nhất*, *Hết tuần này* (through Friday), 7/14/30 days (max 12 expiries). Each contract uses its own time-to-expiry; walls, GEX, flips, Vanna/Charm, clusters, Max Pain and Volume are aggregated per strike across expiries. Expected Move and ATM IV always use the nearest expiry. If a non-primary expiry fails to load the rest still render and the status line reports it; if the primary fails the overlay shows an error.
+- Settings (expiry mode, ratio mode, box options) persist in `localStorage` (`oi-overlay-settings`).

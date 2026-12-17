@@ -6,7 +6,7 @@
   'use strict';
 
   const API = 'https://api.gexadecimal.dev';
-  const BUILD = 'OI-2026.12.18-r4';
+  const BUILD = 'OI-2026.12.18-r6';
   const CFG = {
     symbol: 'QQQ', refreshMs: 60_000, expiriesRefreshMs: 300_000,
     riskFreeRate: 0.04, dividendYield: 0.0045,
@@ -27,9 +27,12 @@
     enabled: true, expiry: null, expiryList: [], spot: null, chain: [], lines: [],
     lastLoad: 0, lastExpiryLoad: 0, busy: false, error: '', levels: null,
     quality: null, nyDate: '', groupEnabled: Object.fromEntries(Object.keys(GROUPS).map(k => [k, true])),
-    zoneHost: null, panel: null, closedFlag: false, detail: false, series: null, lineSig: '', zoneSig: '', version: 0, meta: null, nasPrice: null, ratio: null, warn: ''
+    zoneHost: null, panel: null, closedFlag: false, detail: false, zonesOn: true, zonePx: 24, zoneOpacity: 1, expiryMode: 'nearest', expiries: [], ratioMode: 'auto', lockedRatio: null, lockedTs: 0, ratioSource: 'live', lockSavedAt: 0, pending: false, expWarn: '', series: null, lineSig: '', zoneSig: '', version: 0, meta: null, nasPrice: null, ratio: null, warn: ''
   };
   const $ = id => document.getElementById(id);
+  const SKEY = 'oi-overlay-settings';
+  const loadSettings = () => { try { const j = JSON.parse(localStorage.getItem(SKEY) || '{}'); if (typeof j.zonesOn === 'boolean') state.zonesOn = j.zonesOn; if (Number.isFinite(j.zonePx)) state.zonePx = clamp(j.zonePx, 0, 160); if (Number.isFinite(j.zoneOpacity)) state.zoneOpacity = clamp(j.zoneOpacity, .2, 1); if (typeof j.detail === 'boolean') state.detail = j.detail; if (['nearest','week','d7','d14','d30'].includes(j.expiryMode)) state.expiryMode = j.expiryMode; if (['auto','live','locked'].includes(j.ratioMode)) state.ratioMode = j.ratioMode; const r = JSON.parse(localStorage.getItem('oi-ratio-lock') || 'null'); if (r && r.ratio > 0 && r.ts) { state.lockedRatio = r.ratio; state.lockedTs = r.ts; } } catch (_) {} };
+  const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify({ zonesOn: state.zonesOn, zonePx: state.zonePx, zoneOpacity: state.zoneOpacity, detail: state.detail, expiryMode: state.expiryMode, ratioMode: state.ratioMode })); } catch (_) {} };
   const num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
   const fmt = v => Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—';
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -47,13 +50,36 @@
     if (j && j.ok === false) throw new Error(j.error || 'API returned ok=false');
     return j;
   };
-  // Nearest expiry on/after today's New York date. Once the 16:00 ET close has passed, today's
-  // contracts are expired, so today is skipped and the next expiry is used.
-  function chooseExpiry(rows, now = new Date()) {
+  // Valid expiries: on/after today's New York date; once the 16:00 ET close has passed today's contracts are expired.
+  function validExpiries(rows, now = new Date()) {
     const today = nyDate(now), closed = nyMinutes(now) >= 16 * 60;
-    const valid = (rows || []).map(x => typeof x === 'string' ? x : x && x.expiry)
+    return (rows || []).map(x => typeof x === 'string' ? x : x && x.expiry)
       .filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') && (closed ? x > today : x >= today)).sort();
-    return valid[0] || null;
+  }
+  function chooseExpiry(rows, now = new Date()) { return validExpiries(rows, now)[0] || null; }
+  const dayNum = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000;
+  // Which expiries feed the aggregate: nearest | rest of this week (through Friday) | next N calendar days. Capped at 12.
+  function selectExpiries(rows, mode, now = new Date()) {
+    const valid = validExpiries(rows, now); if (!valid.length) return [];
+    const first = valid[0];
+    if (mode === 'nearest' || !mode) return [first];
+    let limit;
+    if (mode === 'week') { const dow = new Date(dayNum(first) * 86400000).getUTCDay(); limit = dayNum(first) + ((5 - dow + 7) % 7); }
+    else limit = dayNum(nyDate(now)) + ({ d7: 7, d14: 14, d30: 30 }[mode] || 0);
+    return valid.filter(e => e === first || dayNum(e) <= limit).slice(0, 12);
+  }
+  // NAS/QQQ conversion. QQQ stops trading at 16:00 ET while NAS100 keeps moving, so outside the session the
+  // ratio is frozen at its last in-session value; otherwise every level would drift with the futures-like CFD.
+  function nySession(now = new Date()) {
+    const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(now), m = nyMinutes(now);
+    return { weekday: !['Sat', 'Sun'].includes(wd), minutes: m, open: !['Sat', 'Sun'].includes(wd) && m >= 570 && m < 960 };
+  }
+  function resolveRatio({ mode, live, open, locked, lockedTs, now = Date.now() }) {
+    const lockOk = locked > 0 && lockedTs && now - lockedTs < 6 * 86400000;
+    if (mode === 'live') return { ratio: live, source: 'live' };
+    if (mode === 'locked') return lockOk ? { ratio: locked, source: 'locked' } : { ratio: live, source: 'live (chưa có giá khoá)' };
+    if (open || !lockOk) return { ratio: live, source: open ? 'live' : 'live (chưa có giá khoá)' };
+    return { ratio: locked, source: 'locked-close' };
   }
   async function loadExpiry(force) {
     if (!force && Date.now() - state.lastExpiryLoad < CFG.expiriesRefreshMs && state.nyDate === nyDate()) return state.expiry;
@@ -161,6 +187,7 @@
   const sgn = x => x.side === 'C' ? CFG.sign.call : CFG.sign.put;
   // Per-contract model Greeks (Black-Scholes). Vanna = d(delta)/d(IV); charm = delta change over one day.
   function modelGreeks(x, S, T) {
+    T = x.T || T;
     const g = bs(x.side, S, x.strike, T, x.iv), dVol = 0.0005, dTime = Math.max(1 / (365 * 24), T - 1 / 365);
     const up = bs(x.side, S, x.strike, T, x.iv + dVol).delta, dn = bs(x.side, S, x.strike, T, Math.max(.0001, x.iv - dVol)).delta;
     g.vanna = (up - dn) / (2 * dVol) * .01;           // delta change per 1 vol point
@@ -171,10 +198,10 @@
     let total = 0;
     for (const x of rows) {
       if (!(x.oi > 0 && x.iv > 0)) continue;
-      const w = x.oi * x.multiplier;
+      const w = x.oi * x.multiplier, Tx = x.T || T;
       let term = 0;
-      if (kind === 'gamma') term = sgn(x) * bs(x.side, S, x.strike, T, x.iv).gamma * w * S * S * .01;
-      else if (kind === 'delta') term = bs(x.side, S, x.strike, T, x.iv).delta * w * S;
+      if (kind === 'gamma') term = sgn(x) * bs(x.side, S, x.strike, Tx, x.iv).gamma * w * S * S * .01;
+      else if (kind === 'delta') term = bs(x.side, S, x.strike, Tx, x.iv).delta * w * S;
       else if (kind === 'vanna') term = sgn(x) * modelGreeks(x, S, T).vanna * w * S;
       else if (kind === 'charm') term = sgn(x) * modelGreeks(x, S, T).charm * w * S;
       total += abs ? Math.abs(term) : term;
@@ -183,6 +210,7 @@
   }
   // Flip = sign change of net exposure while sweeping the underlying; returns the crossing NEAREST to spot.
   function rootFor(rows, spot, T, kind) {
+    const maxW = Math.max(0, ...rows.map(x => x.oi * x.multiplier)); rows = rows.filter(x => x.oi * x.multiplier >= maxW * .02);
     const lo = spot * .85, hi = spot * 1.15, N = kind === 'gamma' || kind === 'delta' ? 160 : 70, roots = [];
     let prevS = lo, prev = exposureAt(rows, lo, T, kind);
     for (let i = 1; i <= N; i++) {
@@ -225,7 +253,7 @@
     const T = yearsToExpiry(expiry);
     // Validate API gamma against the model (units: per-share vs per-contract). Never mix silently.
     const ratios = [];
-    for (const x of modelRows) if (x.gamma > 0) { const m = bs(x.side, spot, x.strike, T, x.iv).gamma; if (m > 1e-9) ratios.push(x.gamma / m); }
+    for (const x of modelRows) if (x.gamma > 0) { const m = bs(x.side, spot, x.strike, x.T || T, x.iv).gamma; if (m > 1e-9) ratios.push(x.gamma / m); }
     const gammaRatio = median(ratios);
     const useApiGamma = gammaRatio !== null && ratios.length >= 5 && gammaRatio > .5 && gammaRatio < 2;
     const gammaSource = ratios.length < 5 ? 'model (no usable API gamma)'
@@ -273,7 +301,7 @@
     const gammaConcentration = strongestGamma && Math.abs(strongestGamma.netGex) > 0 ? strongestGamma.strike : null;
     const vannaWall = topKey(vannaGross), charmWall = topKey(charmGross);
     // ATM IV: average of valid call/put IV at the strike nearest spot.
-    const ivRows = rows.filter(x => x.iv > 0);
+    const ivRows = rows.filter(x => x.iv > 0 && (!x.exp || x.exp === expiry));
     const nearK = ivRows.slice().sort((a, b) => Math.abs(a.strike - spot) - Math.abs(b.strike - spot))[0]?.strike;
     const atmIVs = ivRows.filter(x => x.strike === nearK).map(x => x.iv);
     const atmIV = atmIVs.length ? atmIVs.reduce((a, b) => a + b, 0) / atmIVs.length : null;
@@ -411,6 +439,7 @@
   }
   function computeZones(L, ratio) {
     const out = [];
+    if (!state.zonesOn) return out;
     for (const d of levelDefs()) {
       if (d.type !== 'zone' || !state.groupEnabled[d.group] || !groupOk(d.group, L.quality)) continue;
       if (!state.detail && (d.key === 'oiZones' || d.key === 'volumeZones')) continue;
@@ -419,7 +448,13 @@
         if (Math.abs((z.low + z.high) / 2 - state.spot) > reach) return;
         const a = cs.priceToCoordinate(z.low * ratio), b = cs.priceToCoordinate(z.high * ratio);
         if (a === null || b === null || !Number.isFinite(a) || !Number.isFinite(b)) return;
-        const h = Math.abs(a - b), mid = (a + b) / 2, height = Math.max(CFG.minZonePx, h);
+        let h = Math.abs(a - b), mid = (a + b) / 2;
+        if (state.zonePx > 0) { // fixed-height box centred on the strongest strike of the cluster
+          const c = cs.priceToCoordinate(z.peakStrike * ratio);
+          if (c !== null && Number.isFinite(c)) mid = c;
+          h = state.zonePx;
+        }
+        const height = Math.max(state.zonePx > 0 ? 2 : CFG.minZonePx, h);
         out.push({ top: Math.round(mid - height / 2), height: Math.round(height), color: d.color, label: `${d.label} ${i + 1}` });
       });
     }
@@ -429,7 +464,13 @@
     const host = ensureZoneHost();
     if (typeof cs !== 'undefined' && state.series !== cs) { state.lines = []; state.lineSig = ''; state.series = cs; } // series replaced -> old lines are gone
     state.nasPrice = currentNasPrice();
-    state.ratio = state.nasPrice && state.spot ? state.nasPrice / state.spot : null;
+    const live = state.nasPrice && state.spot ? state.nasPrice / state.spot : null, sess = nySession();
+    if (live && sess.open && state.ratioMode !== 'locked' && Date.now() - state.lockSavedAt > 20000) { // remember the last in-session ratio
+      state.lockedRatio = live; state.lockedTs = Date.now(); state.lockSavedAt = Date.now();
+      try { localStorage.setItem('oi-ratio-lock', JSON.stringify({ ratio: live, ts: state.lockedTs })); } catch (_) {}
+    }
+    const rr = resolveRatio({ mode: state.ratioMode, live, open: sess.open, locked: state.lockedRatio, lockedTs: state.lockedTs });
+    state.ratio = rr.ratio; state.ratioSource = rr.source;
     if (!state.enabled) { clearLines(); clearZones(); if (host) host.style.display = 'none'; updateStatus(); return; }
     const reason = blockReason(state.ratio);
     state.warn = reason ? reason : state.warn && /overlay cũ/.test(state.warn) ? state.warn : '';
@@ -467,12 +508,12 @@
       }
     }
     if (host) {
-      const zones = computeZones(L, ratio), sig = JSON.stringify(zones) + '|' + host.style.right;
+      const zones = computeZones(L, ratio), sig = JSON.stringify(zones) + '|' + host.style.right + '|' + state.zoneOpacity;
       if (sig !== state.zoneSig) {
         state.zoneSig = sig; host.replaceChildren();
         for (const z of zones) {
           const el = document.createElement('div'); el.className = 'oi-zone';
-          el.style.top = z.top + 'px'; el.style.height = z.height + 'px'; el.style.background = z.color;
+          el.style.top = z.top + 'px'; el.style.height = z.height + 'px'; el.style.background = z.color; el.style.opacity = String(state.zoneOpacity);
           const tag = document.createElement('span'); tag.className = 'oi-zone-tag'; tag.textContent = z.label;
           el.appendChild(tag); host.appendChild(el);
         }
@@ -486,7 +527,8 @@
     const q = (state.levels && state.levels.quality) || {};
     const age = state.meta && state.meta.quoteTs ? Math.max(0, Math.round((Date.now() - state.meta.quoteTs) / 60000)) : null;
     const parts = [BUILD, state.expiry || '—', `${q.contracts || 0} contracts`, `OI ${Math.round((q.oiCoverage || 0) * 100)}%`, `IV ${Math.round((q.ivCoverage || 0) * 100)}%`];
-    if (state.ratio) parts.push(`NAS/QQQ ${state.ratio.toFixed(4)}`);
+    if (state.ratio) parts.push(`NAS/QQQ ${state.ratio.toFixed(4)}${/^locked/.test(state.ratioSource) ? ' 🔒' : ''}`);
+    if (state.expiries.length > 1) parts.push(`${state.expiries.length} expiry`);
     if (q.gammaSource) parts.push(`γ ${q.gammaSource}`);
     if (age !== null) parts.push(`quote ${age}m`);
     if (state.error) parts.push(`⚠ ${state.error}`);
@@ -503,7 +545,14 @@
         <button type="button" id="oi-overlay-menu" aria-expanded="false" title="Level groups">LEVELS ▾</button>
       </div>
       <span id="oi-overlay-status">Đang kết nối options gateway…</span>
-      <div id="oi-overlay-groups" hidden>${Object.entries(GROUPS).map(([k, g]) => `<label><input type="checkbox" data-oi-group="${k}" checked><i style="--oi-group:${g.color}"></i>${g.label}</label>`).join('')}<label class="oi-detail"><input type="checkbox" id="oi-detail"><i style="--oi-group:#8aa4ba"></i>Chi tiết (level yếu, ±2σ, anomaly, cluster OI/Vol)</label></div>`;
+      <div id="oi-overlay-groups" hidden>${Object.entries(GROUPS).map(([k, g]) => `<label><input type="checkbox" data-oi-group="${k}" checked><i style="--oi-group:${g.color}"></i>${g.label}</label>`).join('')}<label class="oi-detail"><input type="checkbox" id="oi-detail"><i style="--oi-group:#8aa4ba"></i>Chi tiết (level yếu, ±2σ, anomaly, cluster OI/Vol)</label>
+        <label class="oi-detail"><input type="checkbox" id="oi-zones-on" checked><i style="--oi-group:#42d6a4"></i>Hiện box (zone)</label>
+        <label class="oi-range"><span>Expiry gộp</span><select id="oi-expiry-mode"><option value="nearest">Gần nhất (0DTE)</option><option value="week">Hết tuần này</option><option value="d7">7 ngày</option><option value="d14">14 ngày</option><option value="d30">30 ngày</option></select></label>
+        <label class="oi-range"><span>Tỷ lệ NAS/QQQ</span><select id="oi-ratio-mode"><option value="auto">Auto (khoá khi QQQ đóng cửa)</option><option value="live">Live</option><option value="locked">Đã khoá</option></select></label>
+        <button type="button" id="oi-lock-now" class="oi-wide">Khoá tỷ lệ tại giá hiện tại</button>
+        <label class="oi-range"><span>Độ cao box <b id="oi-px-val"></b></span><input type="range" id="oi-zone-px" min="0" max="120" step="2"></label>
+        <label class="oi-range"><span>Độ đậm box <b id="oi-op-val"></b></span><input type="range" id="oi-zone-op" min="20" max="100" step="5"></label>
+      </div>`;
     host.appendChild(panel); state.panel = panel;
     $('oi-overlay-toggle').addEventListener('click', () => {
       state.enabled = !state.enabled;
@@ -515,35 +564,63 @@
       const el = $('oi-overlay-groups'), open = el.hidden;
       el.hidden = !open; $('oi-overlay-menu').setAttribute('aria-expanded', String(open));
     });
-    $('oi-detail').addEventListener('change', e => { state.detail = e.target.checked; state.lineSig = ''; state.zoneSig = ''; render(); });
+    const syncUi = () => {
+      $('oi-detail').checked = state.detail; $('oi-zones-on').checked = state.zonesOn;
+      $('oi-zone-px').value = state.zonePx; $('oi-zone-op').value = Math.round(state.zoneOpacity * 100);
+      $('oi-px-val').textContent = state.zonePx > 0 ? state.zonePx + 'px' : 'Auto';
+      $('oi-op-val').textContent = Math.round(state.zoneOpacity * 100) + '%';
+      $('oi-zone-px').disabled = $('oi-zone-op').disabled = !state.zonesOn;
+      $('oi-expiry-mode').value = state.expiryMode; $('oi-ratio-mode').value = state.ratioMode;
+    };
+    loadSettings(); syncUi();
+    const apply = () => { state.lineSig = ''; state.zoneSig = ''; syncUi(); saveSettings(); render(); };
+    $('oi-detail').addEventListener('change', e => { state.detail = e.target.checked; apply(); });
+    $('oi-expiry-mode').addEventListener('change', e => { state.expiryMode = e.target.value; apply(); refresh(false); });
+    $('oi-ratio-mode').addEventListener('change', e => { state.ratioMode = e.target.value; apply(); });
+    $('oi-lock-now').addEventListener('click', () => {
+      const live = state.nasPrice && state.spot ? state.nasPrice / state.spot : null;
+      if (live) { state.lockedRatio = live; state.lockedTs = Date.now(); state.ratioMode = 'locked'; try { localStorage.setItem('oi-ratio-lock', JSON.stringify({ ratio: live, ts: state.lockedTs })); } catch (_) {} apply(); }
+    });
+    $('oi-zones-on').addEventListener('change', e => { state.zonesOn = e.target.checked; apply(); });
+    $('oi-zone-px').addEventListener('input', e => { state.zonePx = Number(e.target.value); apply(); });
+    $('oi-zone-op').addEventListener('input', e => { state.zoneOpacity = Number(e.target.value) / 100; apply(); });
     panel.querySelectorAll('[data-oi-group]').forEach(input => input.addEventListener('change', () => {
       state.groupEnabled[input.dataset.oiGroup] = input.checked; state.lineSig = ''; render();
     }));
   }
   const rowsOf = j => Array.isArray(j) ? j : Array.isArray(j && j.contracts) ? j.contracts : Array.isArray(j && j.chain) ? j.chain : Array.isArray(j && j.rows) ? j.rows : Array.isArray(j && j.data) ? j.data : Array.isArray(j && j.data && j.data.contracts) ? j.data.contracts : [];
   async function refresh(forceExpiry) {
-    if (state.busy) return; state.busy = true;
+    if (state.busy) { state.pending = true; return; }
+    state.busy = true;
     try {
       if (forceExpiry || state.nyDate !== nyDate() || state.closedFlag !== (nyMinutes() >= 960) || !state.expiry) await loadExpiry(true); else await loadExpiry(false);
-      const [chain, spot] = await Promise.all([
-        api(`/api/options-cache/chain?symbol=${encodeURIComponent(CFG.symbol)}&expiry=${encodeURIComponent(state.expiry)}`),
-        api(`/api/spot?symbol=${encodeURIComponent(CFG.symbol)}`)
+      const list = selectExpiries(state.expiryList, state.expiryMode); state.expiries = list;
+      const [spot, ...chains] = await Promise.all([
+        api(`/api/spot?symbol=${encodeURIComponent(CFG.symbol)}`),
+        ...list.map(e => api(`/api/options-cache/chain?symbol=${encodeURIComponent(CFG.symbol)}&expiry=${encodeURIComponent(e)}`).then(v => ({ e, v }), err => ({ e, err })))
       ]);
-      const chainExpiry = pick(chain, 'expiry', 'expiration') || pick(chain && chain.meta, 'expiry');
-      if (chainExpiry && chainExpiry !== state.expiry) throw new Error(`Chain expiry ${chainExpiry} không khớp expiry đã chọn ${state.expiry}.`);
       const price = num(pick(spot, 'price', 'spot', 'last')) ?? num(pick(spot && spot.data, 'price', 'spot', 'last'));
       if (!(price > 0)) throw new Error('Spot QQQ không hợp lệ.');
-      const raw = rowsOf(chain), rows = normalize(raw);
-      if (!rows.length) throw new Error(`Option chain không có contracts hợp lệ (nhận ${raw.length} dòng thô; kiểm tra tên field).`);
+      const rows = []; const failed = []; let meta = null, sample = null;
+      for (const c of chains) {
+        if (c.err) { if (c.e === state.expiry) throw c.err; failed.push(c.e); continue; }
+        const ce = pick(c.v, 'expiry', 'expiration') || pick(c.v && c.v.meta, 'expiry');
+        if (ce && ce !== c.e) throw new Error(`Chain expiry ${ce} không khớp expiry đã chọn ${c.e}.`);
+        const raw = rowsOf(c.v), part = normalize(raw);
+        if (c.e === state.expiry) { meta = part.meta; sample = raw[0] || null; if (!part.length) throw new Error(`Option chain không có contracts hợp lệ (nhận ${raw.length} dòng thô; kiểm tra tên field).`); }
+        if (!part.length) { failed.push(c.e); continue; }
+        const T = yearsToExpiry(c.e); part.forEach(x => { x.exp = c.e; x.T = T; }); rows.push(...part);
+      }
+      state.expWarn = failed.length ? `${failed.length}/${list.length} expiry lỗi: ${failed.join(', ')}` : '';
       let quoteTs = Math.max(0, ...rows.map(x => x.quoteUpdatedAt || 0)); if (quoteTs && quoteTs < 1e12) quoteTs *= 1000;
       state.spot = price; state.chain = rows; state.levels = calculate(rows, price, state.expiry);
-      state.meta = { ...rows.meta, quoteTs: quoteTs || null, sample: raw[0] || null, spotRaw: spot };
-      state.quality = state.levels.quality; state.lastLoad = Date.now(); state.error = ''; state.version++;
+      state.meta = { ...meta, quoteTs: quoteTs || null, sample, spotRaw: spot, expiries: list };
+      state.quality = state.levels.quality; state.lastLoad = Date.now(); state.error = state.expWarn; state.version++;
       hideLegacy(); render();
     } catch (e) {
       state.error = e.message || String(e); updateStatus();
       console.warn('[Options Intelligence]', e);
-    } finally { state.busy = false; }
+    } finally { state.busy = false; if (state.pending) { state.pending = false; refresh(false); } }
   }
   function boot() {
     console.info('[Options Intelligence] build', BUILD);
@@ -561,9 +638,9 @@
     debug: () => {
       const L = state.levels || {}, r = state.ratio, out = {};
       for (const d of levelDefs()) if (d.type === 'line' && L[d.key] > 0) out[d.label] = { qqq: L[d.key], nas100: r ? L[d.key] * r : null, strength: L.strength && L.strength[d.key] };
-      return { build: BUILD, expiry: state.expiry, expiryList: state.expiryList, nyDate: state.nyDate, qqqSpot: state.spot, nasPrice: state.nasPrice, ratio: r, quality: L.quality, meta: state.meta, levels: out, warn: state.warn, error: state.error };
+      return { build: BUILD, expiry: state.expiry, expiries: state.expiries, expiryMode: state.expiryMode, ratioMode: state.ratioMode, ratioSource: state.ratioSource, lockedRatio: state.lockedRatio, expiryList: state.expiryList, nyDate: state.nyDate, qqqSpot: state.spot, nasPrice: state.nasPrice, ratio: r, quality: L.quality, meta: state.meta, levels: out, warn: state.warn, error: state.error };
     },
     getState: () => ({ ...state, chain: undefined, lines: undefined, zoneHost: undefined, panel: undefined, series: undefined }),
-    _test: { nyMinutes, normalize, calculate, makeClusters, chooseExpiry, rootFor, exposureAt, bs, CFG, yearsToExpiry }
+    _test: { validExpiries, selectExpiries, resolveRatio, nySession, nyMinutes, normalize, calculate, makeClusters, chooseExpiry, rootFor, exposureAt, bs, CFG, yearsToExpiry }
   };
 })();

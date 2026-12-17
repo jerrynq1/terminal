@@ -20,3 +20,9 @@
 }
 
 #oi-overlay-groups .oi-detail{grid-column:1/-1;border-top:1px dashed rgba(103,184,255,.16);padding-top:6px;white-space:normal}
+#oi-overlay-groups .oi-range{grid-column:1/-1;display:flex;flex-direction:column;gap:3px;color:#c2d3e2;font-size:10px}
+#oi-overlay-groups .oi-range span{display:flex;justify-content:space-between}
+#oi-overlay-groups .oi-range b{color:#bde8ff;font-weight:700}
+#oi-overlay-groups .oi-range input[type=range]{width:100%;margin:0}
+#oi-overlay-groups select{width:100%;background:#0a1626;color:#bde8ff;border:1px solid rgba(103,184,255,.3);border-radius:4px;padding:3px 4px;font:10px "Space Grotesk",sans-serif}
+#oi-overlay-groups .oi-wide{grid-column:1/-1}
