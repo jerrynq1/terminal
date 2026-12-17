@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QUANT TERMINAL // CYBER · cTrader</title>
+<link rel="icon" type="image/png" href="img/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Unbounded:wght@800&family=Sora:wght@500;700;800&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/options.css">
+<link rel="stylesheet" href="css/stock-options.css">
+<link rel="stylesheet" href="css/cross-asset-map.css">
+<link rel="stylesheet" href="css/elliott-structure.css">
+<link rel="stylesheet" href="css/market-statistics.css">
+<link rel="stylesheet" href="css/cyber-terminal.css">
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body class="nt cyber-terminal">
+<canvas id="sky"></canvas>
+<div class="scrim" id="scrim"></div>
+<aside id="side">
+  <div class="sh"><button class="ib" id="tg" type="button" aria-label="Thu gọn thanh bên"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9.5 4v16"/></svg></button><h1 class="brand"><img class="blogo" src="img/logo.png" alt=""><span class="wm">Indicator Lab</span></h1></div>
+  <nav id="nav"></nav>
+  <div class="sf"><button class="sb" id="th" type="button"></button></div>
+</aside>
+<div class="main">
+<div class="topbar"><button class="ib" id="tg2" type="button" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M9.5 4v16"/></svg></button><span class="brand"><img class="blogo" src="img/logo.png" alt=""><span class="wm">Indicator Lab</span></span></div>
+<div class="wrap">
+
+<section class="view on" id="v-chart">
+  <div class="card bar qt-toolbar">
+    <div class="qt-brand" aria-label="Quant Terminal Cyber"><span class="qt-brand-mark"><i></i><i></i><i></i></span><span class="qt-brand-word">QUANT<span>/</span>TERMINAL</span></div>
+    <div class="qt-toolbar-divider" aria-hidden="true"></div>
+    <div class="symw"><input id="sym" title="Chọn mã giao dịch" aria-label="Mã" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="symDd" autocomplete="off" autocapitalize="characters" spellcheck="false"><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></div>
+    <div class="tfs" id="tfs"></div>
+    <button class="btn ghost sm qt-layout-button" id="qtLayoutBtn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Chia màn hình"><span class="qt-layout-glyph">▦</span><span>Layout</span></button>
+    <span class="pill" id="st">Chưa kết nối</span>
+    <button class="btn ghost sm" data-go="ind" type="button">ƒx Indicators</button>
+    <button class="btn ghost sm" data-go="cs" type="button">🎨 Màu nến</button>
+    <button class="btn ghost sm qt-settings-button" data-go="conn" type="button"><span>⚙</span> Settings</button>
+    <div class="px"><span><small>Bid</small><b id="bid">–</b></span><span><small>Ask</small><b id="ask">–</b></span></div>
+  </div>
+  <div class="card" id="chartCard"><div id="ohlc"></div><div id="legend"></div><div id="cw"><div id="qtPrimaryCell" class="qt-chart-cell qt-primary-cell"><div id="chart"></div><div id="panes"></div></div></div>
+    <div id="clk"><button type="button" id="clkB" aria-haspopup="dialog" aria-expanded="false" title="Đổi múi giờ hiển thị"><span id="clkT">--:--:--</span><small id="clkZ"></small><span aria-hidden="true">▾</span></button></div>
+    <div id="tzp" role="dialog" aria-label="Múi giờ"></div>
+  </div>
+</section>
+
+<div class="qt-layout-popover" id="qtLayoutPopover" role="dialog" aria-label="Chart layout" hidden>
+  <div class="qt-layout-pop-title">SPLITS</div>
+  <div class="qt-layout-options">
+    <button type="button" data-layout="1" aria-pressed="true"><span class="qt-layout-icon one"><i></i></span><b>1</b></button>
+    <button type="button" data-layout="2v" aria-pressed="false"><span class="qt-layout-icon two-v"><i></i><i></i></span><b>2</b></button>
+    <button type="button" data-layout="2h" aria-pressed="false"><span class="qt-layout-icon two-h"><i></i><i></i></span><b>2</b></button>
+    <button type="button" data-layout="3a" aria-pressed="false"><span class="qt-layout-icon three-a"><i></i><i></i><i></i></span><b>3</b></button>
+    <button type="button" data-layout="3b" aria-pressed="false"><span class="qt-layout-icon three-b"><i></i><i></i><i></i></span><b>3</b></button>
+    <button type="button" data-layout="4" aria-pressed="false"><span class="qt-layout-icon four"><i></i><i></i><i></i><i></i></span><b>4</b></button>
+  </div>
+  <div class="qt-layout-separator"></div>
+  <div class="qt-layout-pop-title">SYNC</div>
+  <div class="qt-sync-grid">
+    <label>Symbol <input type="checkbox" data-sync="symbol"></label>
+    <label>Interval <input type="checkbox" data-sync="interval"></label>
+    <label>Crosshair <input type="checkbox" data-sync="crosshair"></label>
+    <label>Time <input type="checkbox" data-sync="time"></label>
+    <label class="muted" title="Đồng bộ drawing giữa nhiều chart sẽ được bật ở bản kế tiếp">Drawings <input type="checkbox" data-sync="drawings" disabled></label>
+  </div>
+  <p class="qt-layout-note" id="qtLayoutNote">Chọn layout 2–4 chart để sử dụng Sync.</p>
+</div>
+
+<section class="view" id="v-tpo">
+  <div class="tpo-page-head">
+    <div><div class="tpo-eyebrow">MARKET STRUCTURE</div><h2>Market Profile <span>· TPO</span></h2><p class="msg">Đọc sự chấp nhận giá theo thời gian: mỗi chữ cái đại diện cho một bracket đã giao dịch tại mức giá đó.</p></div>
+    <div class="tpo-page-actions"><span id="tpoFeedStatus" class="tpo-status">Đang chờ dữ liệu</span><button class="btn sm" type="button" data-tpo-action="refresh">↻ Làm mới</button></div>
+  </div>
+  <div class="tpo-summary-grid" id="tpoSummary" aria-live="polite"></div>
+  <div class="card tpo-profile-card">
+    <div class="tpo-profile-head"><div><h3 id="tpoSessionTitle">TPO Profile</h3><p class="msg" id="tpoSessionMeta">Đang tải dữ liệu phiên…</p></div><div class="tpo-quick-controls">
+      <label>Phiên<select data-tpo="sessionPick"><option value="current">Hiện tại</option><option value="previous">Phiên trước</option></select></label>
+      <label>Bracket<select data-tpo="periodMin"><option value="5">5m</option><option value="10">10m</option><option value="15">15m</option><option value="30">30m</option><option value="60">60m</option></select></label>
+    </div></div>
+    <div class="tpo-legend"><span><i class="poc"></i> POC</span><span><i class="va"></i> Value Area</span><span><i class="single"></i> Single Print</span><span><i class="ib"></i> Initial Balance</span></div>
+    <div class="tpo-table">
+      <div class="tpo-table-head"><div class="tpo-axis-head">PRICE</div><div id="tpoHeaderScroll" class="tpo-header-scroll"><canvas id="tpoHeaderCanvas"></canvas></div></div>
+      <div id="tpoBodyScroll" class="tpo-body-scroll"><div class="tpo-table-body"><canvas id="tpoAxisCanvas" class="tpo-axis-canvas"></canvas><div id="tpoGridScroll" class="tpo-grid-scroll"><canvas id="tpoGridCanvas"></canvas></div></div></div>
+      <div id="tpoEmpty" class="tpo-empty" hidden><b>Chưa có dữ liệu TPO</b><span id="tpoEmptyText">Kết nối cTrader và tải dữ liệu M1 để dựng Market Profile.</span><button class="btn ghost sm" type="button" data-tpo-action="go-chart">Mở Chart</button></div>
+    </div>
+    <div class="tpo-profile-foot" id="tpoProfileFoot">Nguồn dữ liệu sẽ hiển thị tại đây.</div>
+  </div>
+  <div class="card tpo-settings-card" id="tpoSettings"></div>
+</section>
+
+<section class="view" id="v-quant">
+  <div class="ql-head">
+    <div><div class="ql-eyebrow">QUANTITATIVE RESEARCH · PHASE 1 + 2 + 3 + 4</div><h2>Quant Lab <span>· Statistical, Regression, Time Series &amp; Volatility Research</span></h2><p class="msg">Phân tích thống kê, rolling/realized volatility, hồi quy OLS, chuỗi thời gian, kiểm định tính dừng, ARIMA và mô hình ARCH/GARCH có điều kiện. Nạp CSV hoặc lấy nến M1 đã tải trên Chart.</p></div>
+    <span class="ql-local-badge">BROWSER-ONLY MVP</span>
+  </div>
+  <div class="card ql-source-card">
+    <div class="ql-source-top"><div><h3>Data Center</h3><p class="msg">Dữ liệu được xử lý ngay trong trình duyệt ở phiên hiện tại; chưa gửi lên server và chưa lưu lâu dài.</p></div><span id="qStatus" class="ql-status">Đang nạp dữ liệu DEMO…</span></div>
+    <div class="ql-source-actions">
+      <label class="btn ql-file-btn" for="qFile">↑ Import CSV</label><input id="qFile" type="file" accept=".csv,text/csv" hidden>
+      <button class="btn ghost" id="qUseChart" type="button">Lấy M1 từ Chart</button>
+      <button class="btn ghost" id="qDemo" type="button">Dữ liệu DEMO</button>
+      <button class="btn ghost" id="qTsDemo" type="button">Time Series DEMO</button>
+      <button class="btn ghost" id="qSample" type="button">Tải CSV mẫu</button>
+    </div>
+    <div id="qDataMeta" class="ql-data-meta">Đang chuẩn bị bộ dữ liệu mẫu.</div>
+    <div class="ql-table-wrap ql-data-audit-wrap" id="qDataAudit"><p class="msg">Đang kiểm tra chất lượng dữ liệu và timestamp…</p></div>
+  </div>
+
+  <div class="ql-metrics" id="qMetrics"></div>
+  <div class="card ql-analysis-card">
+    <div class="ql-panel-head"><div><h3>Descriptive Statistics</h3><p class="msg">Thống kê mô tả cho biến số được chọn.</p></div><label class="ql-select-label">VARIABLE<select id="qPriceColumn"></select></label></div>
+    <div class="ql-stat-grid">
+      <div class="ql-table-wrap"><table class="ql-table"><thead><tr><th>Statistic</th><th>Value</th></tr></thead><tbody id="qStatsTable"></tbody></table></div>
+      <div class="ql-chart-panel"><h4>Distribution · Histogram</h4><canvas id="qHistogram" class="ql-canvas"></canvas><small class="msg">Histogram được chia thành tối đa 24 bins; trục X là giá trị biến đang chọn.</small></div>
+    </div>
+    <div class="ql-analysis-note" id="qAnalysisNote"></div>
+  </div>
+  <div class="ql-two-col">
+    <div class="card ql-analysis-card">
+      <div class="ql-panel-head"><div><h3>Price / Variable Series</h3><p class="msg">Diễn biến giá trị theo thứ tự quan sát.</p></div></div>
+      <canvas id="qSeries" class="ql-canvas ql-series-canvas"></canvas>
+    </div>
+    <div class="card ql-analysis-card">
+      <div class="ql-panel-head"><div><h3>Return Analysis</h3><p class="msg">Simple return và log return của biến đang chọn.</p></div></div>
+      <div id="qReturnStats" class="ql-return-grid"></div>
+    </div>
+  </div>
+  <div class="ql-two-col">
+    <div class="card ql-analysis-card">
+      <div class="ql-panel-head"><div><h3>Return Distribution</h3><p class="msg">Phân phối log return thay vì phân phối mức giá; có skewness, excess kurtosis và kiểm định Jarque–Bera tham khảo.</p></div></div>
+      <div id="qReturnDistributionMetrics" class="ql-return-grid"></div>
+      <canvas id="qReturnHistogram" class="ql-canvas" style="margin-top:10px"></canvas>
+      <p class="ql-analysis-note" id="qReturnDistributionNote"></p>
+    </div>
+    <div class="card ql-analysis-card">
+      <div class="ql-panel-head"><div><h3>Return Tail &amp; Risk</h3><p class="msg">Các phân vị của log return giúp đọc độ rộng đuôi phân phối; không phải VaR/ES dự báo.</p></div></div>
+      <div class="ql-table-wrap" id="qReturnQuantiles"></div>
+    </div>
+  </div>
+  <div class="card ql-analysis-card">
+    <div class="ql-panel-head"><div><h3>Rolling &amp; Realized Volatility</h3><p class="msg">Rolling mean/std của giá, rolling standard deviation của log return, realized volatility √RV, bipower volatility √BV và jump variation ước lượng.</p></div><label class="ql-select-label">WINDOWS (BARS, COMMA-SEPARATED)<input id="qRollingWindow" type="text" value="20,50,100" placeholder="20,50,100"></label></div>
+    <div class="ql-reg-controls"><button class="btn ghost" id="qRollingUpdate" type="button">↻ Update Rolling Statistics</button><span class="msg">Các thước đo biến động chưa annualize; RV/BV phụ thuộc tần suất, session gaps và chất lượng quote.</span></div>
+    <div class="ql-table-wrap" id="qRollingTable"><p class="msg">Chưa có kết quả rolling.</p></div>
+  </div>
+  <div class="card ql-analysis-card">
+    <div class="ql-panel-head"><div><h3>Correlation Matrix</h3><p class="msg">Pearson correlation trên các quan sát hợp lệ theo cặp; tối đa 8 biến đầu tiên.</p></div></div>
+    <div id="qCorrColumns" class="ql-corr-picker"></div>
+    <div class="ql-table-wrap" id="qCorrelation"></div>
+  </div>
+  <div class="card ql-analysis-card">
+    <div class="ql-panel-head"><div><h3>Covariance Matrix</h3><p class="msg">Hiệp phương sai mẫu trên từng cặp quan sát hợp lệ; phụ thuộc đơn vị đo của hai biến.</p></div></div>
+    <div class="ql-table-wrap" id="qCovariance"></div>
+  </div>
+  <div class="card ql-analysis-card ql-regression-card">
+    <div class="ql-panel-head"><div><div class="ql-eyebrow">PHASE 2 · ECONOMETRICS</div><h3>Regression Laboratory · OLS</h3><p class="msg">Ước lượng hồi quy tuyến tính đơn/đa biến bằng OLS trên các dòng có đủ dữ liệu. Mặc định dùng sai số chuẩn cổ điển; có tùy chọn HC1.</p></div><span class="ql-local-badge">BROWSER COMPUTATION</span></div>
+    <div class="ql-reg-controls">
+      <label class="ql-select-label">DEPENDENT VARIABLE · Y<select id="qRegY"></select></label>
+      <div class="ql-reg-x"><div class="ql-reg-label">INDEPENDENT VARIABLES · X <small>Chọn ít nhất một biến giải thích</small></div><div id="qRegX" class="ql-reg-picker"></div></div>
+      <div class="ql-reg-options">
+        <label class="ql-check"><input id="qRegIntercept" type="checkbox" checked><span>Include intercept (β₀)</span></label>
+        <label class="ql-check"><input id="qRegHC1" type="checkbox"><span>HC1 robust standard errors</span></label>
+        <button class="btn" id="qRunOLS" type="button">▶ Estimate OLS</button>
+        <button class="btn ghost" id="qRegDemo" type="button">Nạp OLS DEMO</button>
+        <button class="btn ghost" id="qExportOLS" type="button" disabled>↓ Export results CSV</button>
+      </div>
+    </div>
+    <div id="qRegStatus" class="ql-reg-status">Chọn Y và X, sau đó nhấn Estimate OLS.</div>
+    <div id="qRegOutput" class="ql-reg-output" hidden>
+      <div id="qRegMetrics" class="ql-metrics ql-reg-metrics"></div>
+      <div class="ql-reg-grid">
+        <div class="ql-reg-panel"><h4>Coefficient Estimates</h4><p class="msg">t-test hai phía và khoảng tin cậy 95%.</p><div class="ql-table-wrap" id="qRegCoefficients"></div></div>
+        <div class="ql-reg-panel"><h4>Model Summary</h4><p class="msg">Mức độ phù hợp và kiểm định ý nghĩa chung của mô hình.</p><div class="ql-table-wrap" id="qRegSummary"></div></div>
+      </div>
+      <div class="ql-reg-grid">
+        <div class="ql-reg-panel"><h4>Residual Diagnostics</h4><p class="msg">Kiểm tra phần dư và phương sai thay đổi.</p><div class="ql-table-wrap" id="qRegDiagnostics"></div></div>
+        <div class="ql-reg-panel"><h4>Residuals vs Fitted</h4><p class="msg">Đồ thị chẩn đoán trực quan; đường ngang là residual = 0.</p><canvas id="qRegResidualPlot" class="ql-canvas"></canvas></div>
+      </div>
+      <p class="ql-analysis-note" id="qRegNote"></p>
+    </div>
+    <div class="ql-reg-panel ql-lagged-panel">
+      <h4>Lagged Return Regression · OLS (Shifted Inputs)</h4>
+      <p class="msg">Dùng Y = log return hiện tại; X = log change nếu chuỗi dương, nếu không thì dùng first difference; mọi X được lùi trước Y theo số bar. Lựa chọn Y/X lấy từ phần OLS phía trên.</p>
+      <div class="ql-reg-options">
+        <label class="ql-select-label">PREDICTOR LAG (BARS)<input id="qRegLagBars" type="number" min="1" max="60" value="1"></label>
+        <button class="btn" id="qRunLaggedReg" type="button">▶ Run Lagged Regression</button>
+      </div>
+      <div id="qLaggedRegStatus" class="ql-reg-status">Chọn Y và X ở OLS phía trên, sau đó chạy hồi quy có độ trễ.</div>
+      <div id="qLaggedRegOutput" hidden>
+        <div id="qLaggedRegMetrics" class="ql-metrics ql-reg-metrics"></div>
+        <div class="ql-table-wrap" id="qLaggedRegTable"></div>
+        <p class="ql-analysis-note" id="qLaggedRegNote"></p>
+      </div>
+    </div>
+  </div>
+  <div class="card ql-analysis-card ql-timeseries-card">
+    <div class="ql-panel-head"><div><div class="ql-eyebrow">PHASE 3 · TIME SERIES ECONOMETRICS</div><h3>Time Series Laboratory</h3><p class="msg">ACF/PACF, kiểm định nghiệm đơn vị ADF/PP, sai phân và mô hình AR, MA, ARMA, ARIMA. Chuỗi phải có thứ tự thời gian hợp lệ và khoảng cách quan sát phù hợp.</p></div><span class="ql-local-badge">BROWSER COMPUTATION</span></div>
+    <div class="ql-ts-controls">
+      <label class="ql-select-label">SERIES VARIABLE<select id="qTsColumn"></select></label>
+      <label class="ql-select-label">ACF/PACF DIFFERENCE<select id="qTsCorrDiff"><option value="0">Level · d=0</option><option value="1">First difference · d=1</option><option value="2">Second difference · d=2</option></select></label>
+      <label class="ql-select-label">MAX LAG<input id="qTsMaxLag" type="number" min="1" max="120" value="24"></label>
+      <button class="btn" id="qTsCorrelogram" type="button">↻ Update ACF/PACF</button>
+    </div>
+    <div id="qTsStatus" class="ql-reg-status">Chọn một biến chuỗi thời gian. Nhấn Update ACF/PACF để tính correlogram.</div>
+    <div class="ql-ts-grid">
+      <div class="ql-reg-panel"><h4>Autocorrelation Function · ACF</h4><p class="msg">ACF dùng ước lượng biased; đường biên ±1.96/√N chỉ là xấp xỉ dưới giả định white noise.</p><canvas id="qTsAcfPlot" class="ql-canvas ql-ts-canvas"></canvas></div>
+      <div class="ql-reg-panel"><h4>Partial Autocorrelation · PACF</h4><p class="msg">PACF sử dụng thuật toán Durbin–Levinson từ ACF. Các thanh và đường biên là xấp xỉ.</p><canvas id="qTsPacfPlot" class="ql-canvas ql-ts-canvas"></canvas></div>
+    </div>
+    <div class="ql-reg-panel ql-ts-section">
+      <h4>Return &amp; Volatility Dependence</h4>
+      <p class="msg">So sánh tự tương quan của returns, |returns| và returns². Returns có ACF thấp nhưng |returns|/returns² có ACF dương kéo dài là dấu hiệu phù hợp với volatility clustering.</p>
+      <div class="ql-table-wrap" id="qTsDependenceOutput"><p class="msg">Chọn chuỗi dương và kiểm tra dữ liệu trước khi phân tích returns.</p></div>
+      <p class="ql-analysis-note">Ljung–Box dùng công thức Q = n(n+2)Σρ(k)²/(n−k). Đây là kiểm định đồng thời các lag tới m; p-value nhỏ là bằng chứng còn phụ thuộc chuỗi, không tự chứng minh mô hình volatility cụ thể.</p>
+    </div>
+    <div class="ql-ts-grid ql-ts-section">
+      <div class="ql-reg-panel">
+        <h4>Stationarity Tests · Unit Root</h4><p class="msg">H₀: chuỗi có nghiệm đơn vị. Chọn deterministic terms theo đặc điểm chuỗi.</p>
+        <div class="ql-ts-test-controls">
+          <label class="ql-select-label">DETERMINISTIC TERMS<select id="qTsDeterministic"><option value="constant">Constant / drift</option><option value="trend">Constant + trend</option><option value="none">No constant / no trend</option></select></label>
+          <label class="ql-select-label">ADF MAX LAG<input id="qTsAdfLag" type="number" min="0" max="20" value="8"></label>
+          <label class="ql-select-label">PP BANDWIDTH<input id="qTsPpBandwidth" type="number" min="0" max="200" placeholder="Auto"></label>
+          <button class="btn" id="qTsRunTests" type="button">▶ Run ADF + PP</button>
+        </div>
+        <div id="qTsUnitRoot" class="ql-table-wrap ql-ts-results"><p class="msg">Chưa chạy kiểm định.</p></div>
+        <p class="ql-reg-note">Critical values là mốc tiệm cận tham khảo, chưa có MacKinnon finite-sample p-value. Không diễn giải trị thống kê thành p-value. Kết luận phụ thuộc lựa chọn constant/trend, lag và độ dài mẫu.</p>
+      </div>
+      <div class="ql-reg-panel">
+        <h4>Model Estimation · AR / MA / ARMA / ARIMA</h4><p class="msg">Ước lượng Conditional Sum of Squares (CSS); AR-only dùng OLS, MA/ARMA dùng Nelder–Mead.</p>
+        <div class="ql-ts-model-controls">
+          <label class="ql-select-label">MODEL<select id="qTsModelType"><option value="AR">AR(p)</option><option value="MA">MA(q)</option><option value="ARMA">ARMA(p,q)</option><option value="ARIMA" selected>ARIMA(p,d,q)</option></select></label>
+          <label class="ql-select-label">p<input id="qTsP" type="number" min="0" max="5" value="1"></label>
+          <label class="ql-select-label">d<input id="qTsD" type="number" min="0" max="2" value="1"></label>
+          <label class="ql-select-label">q<input id="qTsQ" type="number" min="0" max="5" value="1"></label>
+          <label class="ql-select-label">FORECAST STEPS<input id="qTsHorizon" type="number" min="1" max="100" value="12"></label>
+          <button class="btn" id="qTsFitModel" type="button">▶ Estimate Model</button>
+        </div>
+        <div id="qTsModelStatus" class="ql-reg-status">Chọn bậc mô hình rồi nhấn Estimate Model.</div>
+        <div id="qTsModelOutput" class="ql-ts-model-output" hidden>
+          <div id="qTsModelMetrics" class="ql-metrics ql-reg-metrics"></div>
+          <div id="qTsParameters" class="ql-table-wrap"></div>
+          <div id="qTsModelDiagnostics" class="ql-table-wrap"></div>
+          <div id="qTsForecastTable" class="ql-table-wrap"></div>
+          <canvas id="qTsForecastPlot" class="ql-canvas ql-ts-forecast-canvas"></canvas>
+          <p id="qTsModelNote" class="ql-reg-note"></p>
+        </div>
+        <div class="ql-walkforward-box">
+          <h4>Walk-forward Validation · Expanding Window</h4>
+          <p class="msg">Tách phần cuối chuỗi làm ngoài mẫu. Ở mỗi checkpoint, mô hình chỉ được fit bằng dữ liệu có trước thời điểm dự báo; so sánh với baseline Random Walk (dự báo bằng giá trị cuối train).</p>
+          <div class="ql-reg-options">
+            <label class="ql-select-label">INITIAL TRAIN (%)<input id="qTsWfTrainPct" type="number" min="50" max="90" value="70"></label>
+            <label class="ql-select-label">CHECKPOINTS<input id="qTsWfPoints" type="number" min="3" max="30" value="12"></label>
+            <button class="btn" id="qTsRunWalkForward" type="button">▶ Run Walk-forward</button>
+          </div>
+          <div id="qTsWalkForwardStatus" class="ql-reg-status">Chưa chạy kiểm định ngoài mẫu.</div>
+          <div id="qTsWalkForwardOutput" class="ql-table-wrap"><p class="msg">Kết quả walk-forward sẽ xuất hiện ở đây.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card ql-analysis-card ql-volatility-card">
+    <div class="ql-panel-head"><div><div class="ql-eyebrow">PHASE 4 · CONDITIONAL VOLATILITY ECONOMETRICS</div><h3>ARCH / GARCH Volatility Laboratory</h3><p class="msg">Mô hình hóa phương sai có điều kiện của log returns: ARCH(q), GARCH(1,1), EGARCH(1,1) và GJR-GARCH(1,1). Đây là mô hình biến động, không phải mô hình dự đoán hướng giá.</p></div><span class="ql-local-badge">BROWSER MLE · RESEARCH MVP</span></div>
+    <div class="ql-vol-intro"><b>Quy trình:</b> chọn cột giá dương → tạo log return (%) → ước lượng conditional variance → kiểm tra standardized residuals → xem persistence và forecast volatility. Dữ liệu vẫn nằm trong bộ nhớ trình duyệt.</div>
+    <div class="ql-vol-controls">
+      <label class="ql-select-label">PRICE SERIES<select id="qVolColumn"></select></label>
+      <label class="ql-select-label">MODEL<select id="qVolModel"><option value="ARCH">ARCH(q)</option><option value="GARCH" selected>GARCH(1,1)</option><option value="EGARCH">EGARCH(1,1)</option><option value="GJR-GARCH">GJR-GARCH(1,1)</option><option value="TARCH">TARCH(1,1) · Zakoian</option></select></label>
+      <label class="ql-select-label">INNOVATION DISTRIBUTION<select id="qVolDistribution"><option value="gaussian" selected>Gaussian / Normal</option><option value="student-t">Standardized Student-t</option></select></label>
+      <label class="ql-select-label">ARCH ORDER q<input id="qVolArchOrder" type="number" min="1" max="5" step="1" value="1"></label>
+      <label class="ql-select-label">FORECAST STEPS<input id="qVolHorizon" type="number" min="1" max="100" step="1" value="24"></label>
+      <label class="ql-select-label">ANNUALIZATION FACTOR<input id="qVolAnnualFactor" type="number" min="1" max="1000000" step="1" value="362880"></label>
+      <button class="btn" id="qVolFit" type="button">▶ Estimate Volatility Model</button>
+    </div>
+    <div id="qVolStatus" class="ql-reg-status">Chọn một cột giá dương và ước lượng mô hình. Khuyến nghị tối thiểu 500–1.000 returns.</div>
+    <div id="qVolOutput" hidden class="ql-vol-output">
+      <div id="qVolMetrics" class="ql-metrics ql-reg-metrics"></div>
+      <div class="ql-ts-grid">
+        <div class="ql-reg-panel"><h4>Conditional Volatility · In-sample</h4><p class="msg">Độ lệch chuẩn có điều kiện ước lượng từ mô hình, theo đơn vị % mỗi bar.</p><canvas id="qVolPlot" class="ql-canvas ql-vol-canvas"></canvas></div>
+        <div class="ql-reg-panel"><h4>Parameter Estimates</h4><p class="msg">Ước lượng maximum likelihood có điều kiện; chưa hiển thị sai số chuẩn/Hessian.</p><div id="qVolParameters" class="ql-table-wrap"></div></div>
+      </div>
+      <div class="ql-ts-grid">
+        <div class="ql-reg-panel"><h4>Model Diagnostics</h4><div id="qVolDiagnostics" class="ql-table-wrap"></div></div>
+        <div class="ql-reg-panel"><h4>Volatility Forecast</h4><p class="msg">Annualized volatility dùng đúng Annualization Factor đã chọn ở trên; TARCH/EGARCH có bước forecast plug-in riêng.</p><div id="qVolForecast" class="ql-table-wrap"></div></div>
+      </div>
+      <div id="qVolInterpretation" class="ql-vol-interpretation"></div>
+      <p id="qVolNotes" class="ql-reg-note"></p>
+      <div class="ql-vol-actions"><button class="btn ghost" id="qVolExport" type="button">↓ Export Phase 4 CSV</button></div>
+    </div>
+    <div class="ql-vol-learning">
+      <h4>Giải thích các mô hình</h4>
+      <div class="ql-learning-grid ql-vol-learning-grid">
+        <div><b>ARCH(q)</b><p>Phương sai hiện tại phụ thuộc vào bình phương các cú sốc quá khứ. Thích hợp để học hiệu ứng volatility clustering, nhưng ARCH bậc cao cần nhiều tham số.</p></div>
+        <div><b>GARCH(1,1)</b><p>Kết hợp cú sốc quá khứ và phương sai có điều kiện quá khứ. α đo phản ứng với tin mới; β đo độ dai dẳng của biến động.</p></div>
+        <div><b>EGARCH(1,1)</b><p>Mô hình log phương sai nên phương sai luôn dương; hệ số γ mô tả phản ứng bất đối xứng với cú sốc âm/dương.</p></div>
+        <div><b>GJR-GARCH(1,1)</b><p>Thêm thành phần ngưỡng I(ε&lt;0)ε² trong phương trình phương sai. Nếu γ dương, cú sốc âm có tác động biến động lớn hơn.</p></div><div><b>TARCH(1,1) · Zakoian</b><p>Mô hình hóa độ lệch chuẩn có điều kiện thay vì phương sai; dùng |ε| và thành phần bất đối xứng theo dấu cú sốc.</p></div>
+      </div>
+      <p class="ql-analysis-note">Lưu ý tên gọi: GJR-GARCH là mô hình ngưỡng trong phương trình phương sai. Một số phần mềm gọi biến thể này là Threshold GARCH/TGARCH; TARCH theo Zakoian dùng phương trình độ lệch chuẩn và là đặc tả khác. Phase 4 triển khai riêng cả GJR-GARCH và TARCH theo Zakoian, với hai phương trình khác nhau.</p>
+    </div>
+  </div>
+  <div class="card ql-analysis-card">
+    <div class="ql-panel-head"><div><h3>Data Preview</h3><p class="msg">12 dòng đầu tiên sau khi xử lý thứ tự thời gian (nếu nhận diện được).</p></div></div>
+    <div class="ql-table-wrap" id="qPreview"></div>
+  </div>
+  <div class="card ql-analysis-card ql-learning-card">
+    <div class="ql-panel-head"><div><div class="ql-eyebrow">RESEARCH INTERPRETATION · HOW TO READ RESULTS</div><h3>Đọc kết quả như một nhà nghiên cứu</h3><p class="msg">Quant Lab không chỉ hiển thị con số. Mỗi kết luận cần gắn với câu hỏi nghiên cứu, bằng chứng, giả định, giới hạn và phép kiểm tra tiếp theo.</p></div></div>
+    <div class="ql-learning-grid">
+      <div><b>1 · Kết quả đang nói gì?</b><p>Diễn giải đúng đại lượng: level khác return; correlation khác causation; in-sample fit khác forecast ngoài mẫu.</p></div>
+      <div><b>2 · Bằng chứng nào hỗ trợ?</b><p>Đọc cùng lúc số quan sát, công thức, p-value/critical value, diagnostics và chất lượng timestamp.</p></div>
+      <div><b>3 · Độ tin cậy tới đâu?</b><p>Kiểm tra missing, duplicate, gaps, timezone, multicollinearity, residual dependence và điều kiện nghiệm.</p></div>
+      <div><b>4 · Điều gì có thể làm sai?</b><p>Look-ahead bias, dữ liệu CFD/tick-volume proxy, session breaks, regime shift, phí và slippage.</p></div>
+      <div><b>5 · Kiểm tra gì tiếp theo?</b><p>Dùng return, lagged inputs, benchmark đơn giản, holdout theo thời gian và walk-forward; không chọn mô hình chỉ vì AIC thấp.</p></div>
+      <div><b>6 · Có thể kết luận giao dịch chưa?</b><p>Chỉ khi kết quả ổn định ngoài mẫu, có kiểm soát chi phí và được tái lập trên dữ liệu độc lập.</p></div>
+    </div>
+    <div class="ql-roadmap"><b>Research roadmap chưa triển khai trong bản này:</b> VAR/VECM · Cointegration/Johansen · Granger Causality · Bootstrap/Monte Carlo · Regime Detection nâng cao. Các mục này cần engine, test và tài liệu riêng; không được xem là đã có chỉ vì roadmap hiển thị.</div>
+  </div>
+  <div class="ql-footnote"><b>Phạm vi bản cập nhật:</b> Phase 1–4 gồm thống kê, returns, rolling/realized volatility, OLS, ACF/PACF, ADF/PP, AR/MA/ARMA/ARIMA, walk-forward và ARCH/GARCH-family conditional volatility. Phase 4 sử dụng constant-mean conditional likelihood với Gaussian QMLE hoặc standardized Student-t và Nelder–Mead; cần benchmark độc lập trước ứng dụng giao dịch. Chưa có VAR/VECM, Cointegration, Granger hoặc backend/database. TickVolume cTrader là tick-volume/quote proxy, không phải khối lượng Futures tập trung.</div>
+</section>
+
+<section class="view" id="v-stats">
+  <div class="ms-page-head">
+    <div><div class="ms-eyebrow">QUANTLAB · MARKET SEASONALITY & VOLATILITY</div><h2>Market Statistics <span>· NQ / NAS100</span></h2><p class="msg">Phân rã biến động M1 theo năm, tháng, tuần, ngày, giờ New York và ICT Macro. Thống kê chỉ dùng phiên đã chọn; RTH mặc định loại toàn bộ Asia / London.</p></div>
+    <span class="ms-local-badge">LOCAL M1 DATABASE</span>
+  </div>
+  <div class="card ms-source-card">
+    <div class="ms-source-grid">
+      <label>SYMBOL BROKER<select id="msSymbol"><option value="">Đang tìm NQ / NAS100…</option></select><small>Ưu tiên NAS100; tự chọn tên thực tế do broker cTrader cung cấp.</small></label>
+      <label>SESSION<select id="msMode"><option value="RTH">RTH · 09:30–16:00 New York</option><option value="ETH">ETH · 18:00–17:00 New York</option></select><small>ETH dùng khung Globex tham chiếu, có nghỉ 17:00–18:00 ET.</small></label>
+      <label>ĐỘ PHỦ TỐI THIỂU<select id="msCoverage"><option value="0.4">40% · dữ liệu rộng</option><option value="0.5">50%</option><option value="0.55" selected>55% · mặc định</option><option value="0.65">65%</option><option value="0.75">75% · chặt</option><option value="0.85">85%</option></select><small>Phiên thiếu nến được loại khỏi thống kê chính.</small></label>
+      <div class="ms-actions"><button class="btn" id="msLoad" type="button">↓ Tải / tiếp tục lịch sử M1</button><button class="btn ghost" id="msUseChart" type="button">↙ Nhập M1 đang có trên Chart</button><button class="btn ghost" id="msStop" type="button" hidden>Dừng tải</button><button class="btn ghost" id="msExport" type="button">Xuất CSV</button><button class="btn ghost" id="msDelete" type="button">Xóa cache</button></div>
+    </div>
+    <div class="ms-progress"><div class="ms-progress-track"><span id="msProgressBar"></span></div><small id="msProgressText">Chưa có tiến trình tải.</small></div>
+    <div id="msStatus" class="ms-status" data-kind="info">Đang chờ kết nối cTrader…</div>
+    <div class="ms-source-note"><b>Nguồn & phạm vi:</b> ưu tiên nhập các nến M1 OHLC đã tải sẵn trên Chart (cùng symbol), sau đó mới tải tiếp lịch sử cũ hơn từ cTrader. Dữ liệu được lưu trên thiết bị bằng IndexedDB. Nếu broker cấp NAS100 CFD thì đây là feed CFD của broker, không phải dữ liệu tập trung CME NQ. <b>Chỉ dùng timestamp + Open / High / Low / Close; không đọc, không tính và không cần Volume.</b></div>
+  </div>
+  <div id="msOverview" class="ms-overview"></div>
+  <div id="msForecast" class="card ms-forecast-card"></div>
+  <div id="msWeekday" class="card ms-weekday-card"></div>
+  <div class="card ms-detail-card">
+    <div class="ms-detail-top"><div><div class="ms-eyebrow">DRILL-DOWN · YEAR → MONTH → WEEK → DAY → HOUR → MACRO</div><h3>Phân tích phân cấp</h3><p class="msg">Chọn cấp thống kê và bộ lọc để đi sâu từ biến động dài hạn xuống đúng ngày/giờ giao dịch.</p></div>
+      <label class="ms-level-select">CẤP PHÂN TÍCH<select id="msLevel"><option value="year">Năm</option><option value="month" selected>Tháng</option><option value="week">Tuần</option><option value="day">Ngày</option><option value="hour">Giờ ET</option><option value="macro">ICT Macro · 20 phút</option></select></label>
+    </div>
+    <div id="msDetail"><div class="ms-empty">Kết nối cTrader, chọn mã NAS100/NQ và tải M1 để bắt đầu.</div></div>
+  </div>
+  <div class="ms-method-note"><b>Phương pháp thống kê:</b> Range = High − Low của phiên / khung thời gian. “Mạnh” và “Nhẹ” là phân vị 75% / 25% của mẫu lịch sử tương ứng; ADR20 là trung bình range của tối đa 20 phiên trước đó (không nhìn trước dữ liệu). Body/Range đo độ dịch chuyển đóng cửa so với toàn biên. Forecast là xác suất thực nghiệm theo giờ và volatility regime, co rút mẫu nhỏ về mức nền 25%; không phải tín hiệu chắc chắn. Lịch nghỉ, tin tức và thay đổi hợp đồng/điều kiện broker chưa được tự động điều chỉnh.</div>
+</section>
+
+<section class="view" id="v-elliott">
+  <div class="ql-head"><div><div class="ql-eyebrow">INDEPENDENT WORKSPACE · ELLIOTT WAVE</div><h2>Elliott <span>· Wave Detector</span></h2><p class="msg">Tự nhận diện cấu trúc sóng trên chart. Không cần cấu hình ATR, threshold hay degree; hệ thống tự điều chỉnh độ nhạy và chỉ hiển thị nhãn sóng.</p></div><span class="ql-local-badge">AUTO STRUCTURE</span></div>
+  <section class="card e-structure-card" id="eStructureLab" aria-label="Elliott Wave Detector">
+    <div class="e-head"><div><div class="e-eyebrow">AUTOMATIC WAVE COUNT</div><h3>Wave <span>Detector</span></h3><p class="msg">Tự nhận diện sóng và gắn nhãn cấu trúc. Không cần chọn ATR, threshold hay degree; các mốc dự báo kết hợp Fibonacci và thống kê QuantLab khi có đủ mẫu.</p></div><span class="ql-local-badge">V0.7</span></div>
+    <div class="e-controls e-controls-simple">
+      <label class="ql-select-label">DỮ LIỆU CHART<select id="eTimeframe"><option value="current">Timeframe hiện tại</option><option value="m1">M1</option></select></label>
+      <div class="e-actions">
+        <button class="btn ghost" id="eUseChart" type="button">↓ Lấy dữ liệu Chart</button>
+        <button class="btn" id="eRun" type="button">✦ Tự nhận diện sóng</button>
+        <button class="btn ghost" id="eReplayCursor" type="button" title="Phân tích đến đúng Replay Cursor">◎ Replay Cursor</button>
+        <button class="btn ghost" id="eCsvBtn" type="button">↑ Import CSV</button><input id="eCsv" type="file" accept=".csv,text/csv" hidden>
+        <button class="btn ghost" id="eExport" type="button" disabled>↓ Export</button>
+      </div>
+    </div>
+    <div class="e-status" id="eStatus" role="status">Đang chuẩn bị nhận diện cấu trúc…</div>
+    <div class="e-data-meta" id="eDataMeta">Chưa có dữ liệu.</div>
+    <div id="eMetrics" hidden></div>
+    <div class="e-panel e-plot-panel e-wave-chart"><div class="e-plot-head"><div><h4>Cấu trúc sóng được nhận diện</h4><p class="msg">Sóng chính được làm nổi bật; cấu trúc con và ngữ cảnh sóng cha được đối chiếu ở nền để tránh rối nhãn.</p></div><div class="e-x-zoom"><label for="eXZoom">ZOOM TRỤC X <b id="eXZoomLabel">1.0×</b></label><input id="eXZoom" type="range" min="1" max="10" step="0.1" value="1"><button class="btn ghost sm" id="eXZoomReset" type="button">Fit toàn bộ</button></div></div><canvas id="ePlot" class="e-plot" aria-label="Đồ thị cấu trúc sóng Elliott tự động"></canvas></div>
+    <div class="e-wave-summary-grid">
+      <div class="e-panel"><h4>Count hiện tại</h4><div id="ePreferred"><div class="e-empty"><b>Chưa phân tích</b><span>Nhấn Tự nhận diện sóng để bắt đầu.</span></div></div></div>
+      <div class="e-panel e-forecast-panel"><h4>Dự báo mục tiêu sóng kế tiếp</h4><div id="eForecast"><div class="e-empty"><b>Chưa có dự báo</b><span>Kết quả sẽ gồm Fibonacci và thống kê cấu trúc tương đồng khi đủ dữ liệu.</span></div></div></div>
+    </div>
+    <details class="e-advanced"><summary>Chi tiết và công cụ nâng cao (không cần thiết khi sử dụng bình thường)</summary>
+      <div class="e-advanced-inner">
+        <div class="e-asof-control"><div><b>Historical As-of / Replay Snapshot</b><small>Chỉ sử dụng nến đến thời điểm đang chọn để tránh nhìn trước dữ liệu.</small></div><label><span id="eAsOfLabel">Toàn bộ dữ liệu</span><input id="eAsOfRange" type="range" min="19" max="19" value="19" step="1"></label><button class="btn ghost sm" id="eAsOfFull" type="button">Toàn bộ dữ liệu</button></div>
+        <div class="e-advanced-grid">
+          <div class="e-panel"><h4>Cách đếm thay thế</h4><div id="eCandidates"><p class="msg">Chưa có candidate.</p></div></div>
+          <div class="e-panel"><h4>Rule Validation</h4><div id="eRules"><p class="msg">Chưa có rule report.</p></div></div>
+          <div class="e-panel"><h4>Fibonacci chi tiết</h4><div id="eFib"><p class="msg">Chưa có projection.</p></div><div class="e-rule-sep"></div><h4>Wave Channel</h4><div id="eChannel"><p class="msg">Chưa có channel.</p></div></div>
+          <div class="e-panel"><h4>Degree Structure</h4><div id="eScales"><p class="msg">Chưa có scale analysis.</p></div></div>
+          <div class="e-panel"><h4>Pivot Audit</h4><div id="ePivotTable"><p class="msg">Chưa có pivot.</p></div></div>
+          <div class="e-panel"><h4>Pattern Catalog</h4><div class="e-catalog" id="eCatalog"></div></div>
+        </div>
+      </div>
+    </details>
+  </section>
+  <details class="card e-structure-card e-advanced" id="eManualCount"><summary>Manual Count Builder (tùy chọn)</summary><div class="e-advanced-inner">
+    <div class="e-controls"><label class="ql-select-label">PIVOT<select id="eManualPivot"><option value="">Chạy Analyze trước</option></select></label><label class="ql-select-label">DEGREE<select id="eManualDegree"><option value="degree-1">Degree 1</option><option value="degree-2" selected>Degree 2</option><option value="degree-3">Degree 3</option><option value="degree-4">Degree 4</option></select></label><label class="ql-select-label">PARENT DEGREE<select id="eManualParentDegree"><option value="none">None</option><option value="degree-2">Degree 2</option><option value="degree-3">Degree 3</option><option value="degree-4">Degree 4</option></select></label><label class="ql-select-label">WAVE LABEL<select id="eManualLabel"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>A</option><option>B</option><option>C</option><option>W</option><option>X</option><option>Y</option><option>Z</option><option>a</option><option>b</option><option>c</option><option>d</option><option>e</option></select></label><label class="ql-select-label">BAR INDEX<input id="eManualBarIndex" type="number" min="0" step="1" value="20"></label><label class="ql-select-label">PIVOT TYPE<select id="eManualKind"><option value="high">High</option><option value="low">Low</option></select></label><div class="e-actions"><button class="btn" id="eManualAssign" type="button">Assign</button><button class="btn ghost" id="eManualAddPivot" type="button">Add</button><button class="btn ghost" id="eManualMovePivot" type="button">Move</button><button class="btn ghost" id="eManualDeletePivot" type="button">Delete</button><button class="btn ghost" id="eManualClear" type="button">Reset</button><button class="btn ghost" id="eManualAudit" type="button">Audit</button></div></div>
+    <div id="eManualStatus" class="e-status">Chưa có nhãn thủ công.</div><div id="eManualTable" class="ql-table-wrap"><p class="msg">Chưa có dữ liệu.</p></div><div id="eManualHierarchy" class="e-rule-table"></div><div id="eManualAuditResult" class="e-rule-table"></div>
+  </div></details>
+  <details class="card e-structure-card e-advanced" id="eScenarioHistory"><summary>Lịch sử count và invalidation</summary><div class="e-advanced-inner"><div id="eSnapshots"><p class="msg">Chưa có snapshot.</p></div></div></details>
+</section>
+
+<section class="view" id="v-options">
+  <div class="options-head">
+    <div><div class="options-eyebrow">DERIVATIVES ANALYTICS · BINANCE</div><h2>Options <span>· XAU</span></h2><p class="msg">Option Chain, Greeks, Open Interest và Exposure realtime qua Binance WebSocket; kết nối trực tiếp từ trình duyệt, không cần API key hay server trung gian.</p></div>
+    <div class="opt-actions"><span id="optStatus" class="opt-status">Chưa đồng bộ</span><button class="btn sm" id="optRefresh" type="button">↻ Làm mới</button></div>
+  </div>
+  <div id="optErrors" class="opt-errors" hidden></div>
+  <div class="card" style="margin-bottom:14px">
+    <div class="opt-toolbar">
+      <div class="opt-control"><label for="optExpiry">EXPIRATION</label><select id="optExpiry"><option value="">Đang tải kỳ hạn…</option></select></div>
+      <div class="opt-source">Underlying: <b>XAUUSDT</b> · Settlement: <b>USDT</b> · Source: Binance WebSocket</div>
+    </div>
+    <div id="optMetrics" class="opt-metrics"></div>
+  </div>
+  <div class="card opt-levels-card">
+    <div class="opt-card-title"><div><h3>Key Levels</h3><small>Levels được tính từ OI và Greeks của expiry đang chọn</small></div><button class="btn ghost sm" id="optCopyLevels" type="button">Copy Levels</button></div>
+    <div id="optLevels" class="opt-levels-grid"><div class="opt-empty">Đang chờ dữ liệu Open Interest…</div></div>
+  </div>
+  <div class="opt-main-grid">
+    <div class="card">
+      <div class="opt-card-title"><h3 id="optExposureTitle">Gamma Exposure by Strike</h3><select id="optExposureMetric" class="opt-exposure-select" aria-label="Chọn loại Exposure"><option value="gamma">GEX · Gamma</option><option value="delta">DEX · Delta</option><option value="vanna">VEX · Vanna</option><option value="vega">VGEX · Vega</option><option value="charm">CHEX · Charm</option><option value="theta">THEX · Theta</option></select></div>
+      <small id="optExposureUnits" class="opt-exposure-units">USDT / 1% XAU move</small>
+      <div id="optExposure" class="opt-gex-chart"><div class="opt-empty">Đang tải Exposure…</div></div>
+      <p class="opt-mode-note">Giá trị từng strike được tổng hợp từ OI × Greek × contract unit; riêng Gamma được quy đổi theo biến động 1% của underlying. Dấu +/- tuỳ thuộc kịch bản Long/Short đang chọn.</p>
+    </div>
+    <div class="card">
+      <div class="opt-card-title"><h3>Aggregate Greeks</h3><small>Selected expiry</small></div>
+      <div id="optGreeks" class="opt-greeks"><div class="opt-empty">Đang tải Greeks…</div></div>
+    </div>
+  </div>
+  <div class="opt-structure-grid">
+    <div class="card">
+      <div class="opt-card-title"><h3>Open Interest by Strike</h3><small class="opt-chart-meta"><span class="opt-legend-item"><i class="opt-legend-call"></i>Call</span><span class="opt-legend-item"><i class="opt-legend-put"></i>Put</span><b id="optOIWall">OI Wall: —</b></small></div>
+      <div id="optOIChart" class="opt-aux-chart"><div class="opt-empty">Đang chờ OI…</div></div>
+    </div>
+  </div>
+  <div class="card opt-scenario-card">
+    <div class="opt-card-title"><div><h3>Surface Scenario Parameters</h3><small>Điều chỉnh giả định cho hai mô hình 3D; không thay đổi dữ liệu Greeks/OI realtime bên trên</small></div><button class="btn ghost sm" id="optModelReset" type="button">Auto / Reset</button></div>
+    <div class="opt-scenario-controls">
+      <label class="opt-scenario-control"><span>Spot · S</span><input id="optModelSpot" type="number" min="0.01" step="any" placeholder="Auto · live index"></label>
+      <label class="opt-scenario-control"><span>Time · DTE (days)</span><input id="optModelDte" type="number" min="0.01" step="any" placeholder="Auto · expiry"></label>
+      <label class="opt-scenario-control"><span>Risk-free · r (%)</span><input id="optModelRate" type="number" step="any" placeholder="Auto · Binance / 4%"></label>
+      <label class="opt-scenario-control"><span>Yield · q (%)</span><input id="optModelYield" type="number" step="any" placeholder="0"></label>
+    </div>
+  </div>
+  <div class="opt-surface-grid">
+    <div class="card opt-surface-card">
+      <div class="opt-card-title"><div><h3>Exposure Surface</h3><small>Strike × Time to Expiry × Net Exposure</small></div><div class="opt-surface-actions"><select id="optSurfaceMetric" aria-label="Exposure surface metric"><option value="gamma">GEX</option><option value="delta">DEX</option><option value="vanna">VEX</option><option value="vega">VGEX</option><option value="charm">CHEX</option><option value="theta">THEX</option></select><button class="btn ghost sm" id="optSurfaceReset" type="button">Reset view</button></div></div>
+      <div id="optSurface" class="opt-surface-view"><div class="opt-empty">Đang dựng Exposure Surface…</div></div>
+      <div class="opt-surface-range"><span id="optSurfaceMin">—</span><i class="opt-surface-gradient" id="optSurfaceGrad"></i><span id="optSurfaceMax">—</span></div>
+      <div id="optSurfaceStats" class="opt-surface-stats"></div>
+      <p id="optSurfaceNote" class="opt-surface-note">OI và Mark IV được giữ cố định; Greeks được chiếu theo mô hình Black-Scholes.</p>
+    </div>
+    <div class="card opt-surface-card">
+      <div class="opt-card-title"><div><h3>Greek Surface</h3><small>Greek theo từng hợp đồng · không nhân OI</small></div><div class="opt-surface-actions"><select id="optGreekMetric" aria-label="Greek surface metric"><option value="delta">Delta</option><option value="gamma">Gamma</option><option value="vega">Vega</option><option value="theta">Theta</option><option value="vanna">Vanna</option><option value="charm">Charm</option></select><select id="optGreekSide" aria-label="Option side"><option value="C">Call</option><option value="P">Put</option></select><button class="btn ghost sm" id="optGreekReset" type="button">Reset view</button></div></div>
+      <div id="optGreekSurface" class="opt-surface-view"><div class="opt-empty">Đang dựng Greek Surface…</div></div>
+      <div class="opt-surface-range"><span id="optGreekSurfaceMin">—</span><i class="opt-surface-gradient" id="optGreekSurfaceGrad"></i><span id="optGreekSurfaceMax">—</span></div>
+      <div id="optGreekSurfaceStats" class="opt-surface-stats"></div>
+      <p id="optGreekSurfaceNote" class="opt-surface-note">Giữ IV tại Mark IV hiện tại; Greeks là phép chiếu mô hình, không phải dự báo giá.</p>
+    </div>
+  </div>
+  <div class="card opt-chain-card">
+    <div class="opt-card-title"><h3>Option Chain · XAU</h3><small>Call / Put · Mark IV &amp; Greeks</small></div>
+    <div class="opt-table-wrap">
+      <table class="opt-chain">
+        <thead><tr><th rowspan="2">STRIKE</th><th class="call-head" colspan="7">CALL</th><th class="put-head" colspan="7">PUT</th></tr>
+        <tr><th>Mark</th><th>OI</th><th>Delta</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>IV</th><th>Mark</th><th>OI</th><th>Delta</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>IV</th></tr></thead>
+        <tbody id="optChainBody"><tr><td colspan="15" class="opt-empty">Đang tải Option Chain…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card opt-flow-card">
+    <div class="opt-card-title"><h3>Options Flow · XAU</h3><small>Live trade prints · 24h ticker summary</small></div>
+    <div id="optFlowBody" class="opt-flow-list"><div class="opt-empty">Đang chờ giao dịch Options…</div></div>
+  </div>
+  <div class="card">
+    <div class="opt-card-title"><h3>Data &amp; Methodology</h3><button class="btn ghost sm" id="optExplain" type="button">Giải thích cách tính</button></div>
+    <div id="optMeta" class="opt-meta"></div>
+    <div id="optMethod" class="opt-method" hidden>
+      <p><strong>Nguồn Greeks:</strong> Binance Options WebSocket <code>xauusdt@optionMarkPrice</code> phát Mark Price, Index Price, IV, Delta, Gamma, Vega và Theta. Không có Rho trong stream này nên không tự bịa hoặc ước lượng Rho.</p>
+      <p><strong>Exposure:</strong> DEX / Delta Notional = Σ(Delta × OI × Contract Unit × XAU Index). GEX cho biến động 1% = Σ(Gamma × OI × Contract Unit × XAU Index² × 0.01). VGEX và THEX cộng Vega/Theta Binance native × OI; VEX và CHEX dùng Vanna/Charm ước lượng × OI. Các đơn vị không được chuẩn hoá thành USD khi Binance không định nghĩa rõ scaling.</p>
+      <p><strong>Key Levels / Strike charts:</strong> Call Wall và Put Wall là strike có trị tuyệt đối Call GEX hoặc Put GEX lớn nhất theo OI; đây là mức tập trung exposure theo quy ước chuẩn (Call GEX dương, Put GEX âm), không phải vị thế dealer đã xác minh. Gamma Flip tìm điểm cumulative GEX đổi dấu khi cộng dồn theo strike; nếu toàn bộ exposure cùng dấu thì không có Gamma Flip. OI Wall là strike/side có số hợp đồng OI lớn nhất. OI by Strike so sánh Call/Put contracts.</p>
+      <p><strong>Vanna / Charm:</strong> Binance stream Mark Price hiện cung cấp Delta, Gamma, Vega và Theta, không phát Vanna/Charm. Hai giá trị này được tính ước lượng từ công thức Black-Scholes với Mark IV, Index Price, risk-free rate nếu feed có (fallback 4%) và thời gian đến expiry ước tính theo ngày lịch. Vì vậy VEX/CHEX được gắn nhãn model estimate.</p>
+      <p><strong>Surface:</strong> Exposure Surface và Greek Surface chiếu Greeks theo strike × thời gian còn lại đến expiry bằng Black-Scholes-style model; OI và Mark IV được giữ cố định. Có thể thay đổi Spot (S), DTE, risk-free rate (r) và yield (q) trong Surface Scenario Parameters; nút Auto / Reset quay về Spot/expiry/rate live và q = 0. Delta/Gamma/Vega/Theta được hiệu chỉnh theo Greeks Binance ở điều kiện live trước khi chiếu sang kịch bản; Vanna/Charm không có giá trị chuẩn từ stream để hiệu chỉnh. Thời điểm settlement chính xác không được phát trong Mark Price payload nên DTE tự động là xấp xỉ theo ngày expiry. Trục Strike/Time/Value có tick và nhãn trực tiếp trên 3D; mặt phẳng xám mờ là mức 0, vạch vàng là Spot, chấm vàng là điểm có |giá trị| lớn nhất. Dưới mỗi surface có bảng thống kê (Peak, Net now/near expiry, Cumulative Flip, ...). Surface là scenario visualization, không phải dự báo và không phải dữ liệu dealer positioning.</p>
+      <p><strong>Giới hạn quan trọng:</strong> Open Interest cho biết số hợp đồng đang mở, không cho biết tài khoản/nhóm nào đang Long hay Short. Vì vậy Gamma Exposure được tính theo quy ước chuẩn của thị trường (Call +, Put −), còn Delta/Vega/Theta/Vanna/Charm giữ dấu gốc của Greek × OI; đây không phải dữ liệu dealer positioning thực tế. Gamma theo strike là mô hình có điều kiện, không phải GEX chính thức của toàn thị trường.</p>
+      <p><strong>Nguồn dữ liệu:</strong> <code>@optionMarkPrice</code> cập nhật Greeks/IV/mark; <code>!index@arr</code> cập nhật Index Price; <code>@optionOpenInterest@YYMMDD</code> được mở đồng thời cho mọi kỳ hạn hiện có (mỗi 60 giây); <code>@optionTicker@YYMMDD</code> bổ sung thống kê khối lượng/giao dịch 24 giờ; <code>@optionTrade</code> đẩy từng giao dịch mới. Ticker 24h là thống kê gộp, không phải tape giao dịch. Nếu stream chưa phát dữ liệu, phần tương ứng sẽ hiển thị trạng thái chờ thay vì tự tạo số.</p>
+      <p><strong>Thị trường:</strong> XAU Commodity Options là hợp đồng European-style, thanh toán USDT, Contract Unit/Multiplier = 1; retail chỉ được mở vị thế mua quyền chọn. Dashboard không quan sát được vị thế Long/Short thực tế của từng bên.</p>
+    </div>
+  </div>
+</section>
+
+<section class="view stock-options-view" id="v-qqqOptions" aria-label="QQQ Stock Options"></section>
+<section class="view stock-options-view" id="v-gldOptions" aria-label="GLD Stock Options"></section>
+
+<section class="view qt-overlay" id="v-ind" aria-label="Indicator library">
+  <div class="qt-indicator-panel">
+    <div class="qt-indicator-heading"><div class="qt-indicator-heading-title"><strong id="indTitle">Indicators - 0 on</strong><span id="indTarget">Changes apply only to the selected chart</span></div><button class="qt-close" type="button" data-close-overlay="ind" aria-label="Close">×</button></div>
+    <label class="qt-indicator-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input id="indSearch" type="search" placeholder="Search indicators..." autocomplete="off" spellcheck="false"></label>
+    <div class="qt-indicator-layout">
+      <nav class="qt-indicator-nav" id="indNav" aria-label="Indicator categories"></nav>
+      <div class="qt-indicator-results"><div id="indGrid" class="qt-indicator-list" aria-live="polite"></div></div>
+    </div>
+    <div class="card dtt-settings-wrap" id="dttSettingsWrap" hidden><div id="dttSettings"></div></div>
+  </div>
+</section>
+
+<section class="view qt-overlay" id="v-cs" aria-label="Chart appearance settings">
+  <div class="qt-overlay-panel qt-settings-panel">
+    <div class="qt-overlay-head"><div><div class="qt-eyebrow">QUANT TERMINAL / VISUALS</div><h2>Chart Settings <span class="qt-subtitle">· Selected chart only</span></h2></div><button class="qt-close" type="button" data-close-overlay="cs" aria-label="Close">×</button></div>
+    <div id="csBody"></div>
+  </div>
+</section>
+
+<section class="view qt-overlay" id="v-conn" aria-label="Application settings and cTrader connection">
+  <div class="qt-overlay-panel qt-connection-panel">
+  <div class="qt-overlay-head"><div><div class="qt-eyebrow">QUANT TERMINAL / SETTINGS</div><h2>Settings <span class="qt-subtitle">· Broker connection</span></h2></div><button class="qt-close" type="button" data-close-overlay="conn" aria-label="Close">×</button></div>
+  <div class="card" id="ctCard">
+    <div class="ct-card-heading"><span class="ct-logo">cT</span><div><h2>cTrader Open API</h2><p class="msg">DIRECT WEBSOCKET CONNECTION · LIVE / DEMO</p></div><span class="ct-state" id="ctSettingsState">NOT CONNECTED</span></div>
+    <p class="msg" style="margin:0 0 6px">Nhập thông tin ứng dụng cTrader Open API của bạn (Client ID, Client Secret lấy ở trang Applications của Spotware; Access Token lấy bằng OAuth cho tài khoản cần dùng). Trình duyệt nối thẳng tới <code>live/demo.ctraderapi.com:5036</code>, không qua worker.</p>
+    <p class="msg" style="margin:0 0 6px">Key được lưu trong localStorage của trình duyệt này, chỉ dùng để test ở máy cá nhân. Đừng đưa bản này lên hosting công khai.</p>
+    <label class="msg" for="cId">Client ID</label>
+    <div class="kv"><input id="cId" autocomplete="off" spellcheck="false"></div>
+    <label class="msg" for="cSec">Client Secret</label>
+    <div class="kv"><input id="cSec" type="password" autocomplete="off" spellcheck="false"><button class="btn ghost" type="button" data-show="cSec">Hiện</button></div>
+    <label class="msg" for="cTok">Access Token</label>
+    <div class="kv"><input id="cTok" type="password" autocomplete="off" spellcheck="false"><button class="btn ghost" type="button" data-show="cTok">Hiện</button></div>
+    <label class="msg" for="cAcc">Account ID hoặc số tài khoản (tuỳ chọn, để trống = tài khoản đầu tiên của token)</label>
+    <div class="kv"><input id="cAcc" autocomplete="off" spellcheck="false" inputmode="numeric"></div>
+    <label class="msg" for="cEnv">Môi trường</label>
+    <div class="kv"><select id="cEnv"><option value="auto">Tự nhận (theo tài khoản)</option><option value="live">Live</option><option value="demo">Demo</option></select></div>
+    <div class="bar" style="margin-top:14px"><button class="btn" id="cSave" type="button">Lưu &amp; kết nối</button><button class="btn ghost" id="cClear" type="button">Xoá key</button><span class="msg" id="cMsg"></span></div>
+  </div>
+  <div class="card" id="cacheCard" style="max-width:560px;margin-top:14px">
+    <h2>Xoá cache của web</h2>
+    <p class="msg" style="margin:0 0 6px">Dùng khi vừa cập nhật source mà trang vẫn chạy bản cũ (ví dụ chưa thấy thay đổi giao diện mới). Nút này tải lại toàn bộ file của trang (JS, CSS, HTML), xoá Cache Storage và Service Worker rồi tải lại trang. Key cTrader, mã, khung giờ, indicator và các cài đặt khác được giữ nguyên.</p>
+    <div class="bar"><button class="btn ghost" id="cacheClr" type="button">Xoá cache &amp; tải lại</button><span class="msg" id="cacheMsg"></span></div>
+  </div>
+  </div>
+</section>
+
+</div></div>
+
+<script src="js/core.js"></script>
+<script src="js/symbols.js"></script>
+<script src="js/timezone.js"></script>
+<script src="js/ctrader.js"></script>
+<script src="js/market-statistics-core.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/multi-chart.js"></script>
+<script src="js/candle-style.js"></script>
+<script src="js/kinematics.js"></script>
+<script src="js/indicators-defs.js"></script>
+<script src="js/vsa.js"></script>
+<script src="js/indicators-custom.js"></script>
+<script src="js/pine-indicators-defs.js"></script>
+<script src="js/indicators-engine.js"></script>
+<script src="js/connection-ui.js"></script>
+<script src="js/market-statistics.js"></script>
+<script src="js/options.js"></script>
+<script src="js/stock-options-config.js"></script>
+<script src="js/stock-options.js"></script>
+<script src="js/cross-asset-map.js"></script>
+<script src="js/quant-stats.js"></script>
+<script src="js/quant-regression.js"></script>
+<script src="js/quant-timeseries.js"></script>
+<script src="js/quant-volatility.js"></script>
+<script src="js/quant-lab.js"></script>
+<script src="js/elliott-structure-engine.js"></script>
+<script src="js/elliott-structure-ui.js"></script>
+<script src="js/init.js"></script>
+<script src="js/drawings-core.js"></script>
+<script src="js/market-model-indicators.js"></script>
+<script src="js/volume-profile.js"></script>
+<script src="js/hvn-profile.js"></script>
+<script src="js/killzones.js"></script>
+<script src="js/ict-2022.js"></script>
+<script src="js/crt.js"></script>
+<script src="js/dtt.js"></script>
+<script src="js/tpo.js"></script>
+<script src="js/goldbach.js"></script>
+<script src="js/qt.js"></script>
+<script src="js/orderflow-footprint.js"></script>
+<script src="js/orderflow-bigtrade.js"></script>
+<script src="js/orderflow-statistic.js"></script>
+<script src="js/orderflow-absorption.js"></script>
+<script src="js/orderflow-dom.js"></script>
+<script src="js/drawings-interact.js"></script>
+<script src="js/mobile.js"></script>
+<script src="js/replay.js"></script>
+<script src="js/tpo-advanced.js"></script>
+<!-- Last-resort click fallback: keep the three chart overlays reachable even if an optional module fails to initialize. -->
+<script>
+document.addEventListener("click",event=>{
+  const button=event.target.closest?.("[data-go]");
+  if(!button||event.defaultPrevented)return;
+  const key=button.dataset.go;
+  if(!["ind","conn","cs"].includes(key))return;
+  event.preventDefault();
+  document.querySelectorAll(".qt-overlay").forEach(node=>node.classList.remove("on"));
+  const panel=document.getElementById("v-"+key);
+  if(!panel)return;
+  panel.classList.add("on");document.body.dataset.v=key;
+  try{
+    if(key==="ind"&&typeof buildInd==="function")buildInd();
+    if(key==="conn"&&typeof fillConn==="function")fillConn();
+    if(key==="cs"&&typeof buildCS==="function")buildCS();
+  }catch(error){console.error("Overlay fallback failed",error)}
+},true);
+</script>
+</body>
+</html>

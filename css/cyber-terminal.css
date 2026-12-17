@@ -1,0 +1,325 @@
+/* QUANT TERMINAL · CYBER CHART-FIRST SHELL
+   This file intentionally overrides the original workspace skin while keeping
+   the original chart, cTrader feed and indicator engines intact. */
+:root{
+  --bgg:#040812;
+  --card:rgba(8,15,27,.96);
+  --hole:#060d18;
+  --ink:#dceaf7;
+  --mut:#8298ad;
+  --line:rgba(55,207,239,.20);
+  --inp:rgba(6,17,30,.94);
+  --win:#43f4d0;
+  --loss:#ff5f91;
+  --acc:#39ddff;
+  --be:#91a8bd;
+  --c1:#39ddff;
+  --c2:#a879ff;
+  --c3:#43f4d0;
+  --c4:#a879ff;
+  --c5:#ff5f91;
+  --star:90,220,255;
+  --nebo:0;
+  --grad:linear-gradient(135deg,#35e7ff 0%,#5aa8ff 45%,#a879ff 100%);
+  --onacc:#04101b;
+  --glow:53,220,255;
+  --neb:none;
+  color-scheme:dark;
+  background:#040812;
+}
+:root[data-theme="light"]{
+  --bgg:#040812;--card:rgba(8,15,27,.96);--hole:#060d18;--ink:#dceaf7;--mut:#8298ad;
+  --line:rgba(55,207,239,.20);--inp:rgba(6,17,30,.94);--win:#43f4d0;--loss:#ff5f91;
+  --acc:#39ddff;--star:90,220,255;--nebo:0;--grad:linear-gradient(135deg,#35e7ff,#a879ff);
+  --onacc:#04101b;--glow:53,220,255;--neb:none;color-scheme:dark;
+}
+html,body{width:100%;height:100%;min-height:100%;margin:0;background:#040812!important;color:var(--ink);overflow:hidden}
+body{font-family:"Space Grotesk",Inter,system-ui,sans-serif}
+body::before,#sky{display:none!important}
+#side,.scrim,.main>.topbar{display:none!important}
+.main{position:fixed;inset:0;margin:0!important;width:100%;height:100%;z-index:1}
+.wrap{position:absolute;inset:0;max-width:none!important;width:100%;height:100%;margin:0!important;padding:0!important;overflow:hidden}
+.view#v-chart{display:block!important;position:absolute;inset:0;width:100%;height:100%;padding-top:54px;overflow:hidden}
+#v-chart>.qt-toolbar{
+  position:fixed!important;z-index:120;top:0;left:0;right:0;height:54px;min-height:54px;
+  display:flex!important;flex-wrap:nowrap;align-items:center;gap:8px;
+  width:100%;margin:0;padding:0 12px;border:0;border-bottom:1px solid rgba(53,231,255,.22);
+  border-radius:0;background:linear-gradient(180deg,rgba(10,20,35,.98),rgba(5,11,21,.97));
+  box-shadow:0 8px 28px rgba(0,0,0,.34),0 1px 0 rgba(53,231,255,.05);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);overflow-x:auto;overflow-y:visible;
+  scrollbar-width:none;white-space:nowrap;
+}
+#v-chart>.qt-toolbar::-webkit-scrollbar{display:none}
+.qt-brand{height:34px;display:flex;align-items:center;gap:9px;flex:0 0 auto;padding-right:5px}
+.qt-brand-mark{height:23px;width:24px;display:flex;align-items:flex-end;gap:3px;padding:2px}
+.qt-brand-mark i{display:block;width:5px;border-radius:2px 2px 0 0;background:#39ddff;box-shadow:0 0 9px rgba(57,221,255,.62)}
+.qt-brand-mark i:nth-child(1){height:10px}.qt-brand-mark i:nth-child(2){height:17px;background:#7d9cff}.qt-brand-mark i:nth-child(3){height:13px;background:#a879ff}
+.qt-brand-word{font:700 12px/1 "Space Grotesk",sans-serif;letter-spacing:.12em;color:#e8f6ff}
+.qt-brand-word span{color:#39ddff;padding:0 2px}
+.qt-toolbar-divider{height:25px;width:1px;flex:0 0 1px;background:rgba(91,197,226,.18)}
+#v-chart>.qt-toolbar .symw{width:124px;flex:0 0 124px}
+#v-chart>.qt-toolbar #sym{height:34px;border-color:rgba(57,221,255,.24);background:#071321;color:#e7f7ff;font:700 13px "Space Grotesk",sans-serif;letter-spacing:.06em}
+#v-chart>.qt-toolbar .tf{height:31px;padding:5px 9px;border-radius:7px;color:#8fa7bd;font-size:12px}
+#v-chart>.qt-toolbar .tf.on{background:rgba(57,221,255,.13);color:#5ce9ff;box-shadow:inset 0 0 0 1px rgba(57,221,255,.38),0 0 14px rgba(57,221,255,.10)}
+#v-chart>.qt-toolbar .tfs{flex-wrap:nowrap;gap:2px;flex:0 0 auto}
+#v-chart>.qt-toolbar .btn{height:32px;padding:0 11px;border-radius:7px;font-size:11px;letter-spacing:.025em;box-shadow:none;white-space:nowrap}
+#v-chart>.qt-toolbar .btn:not(.ghost){background:linear-gradient(120deg,#35e7ff,#6d9aff 55%,#a879ff);color:#03101d}
+#v-chart>.qt-toolbar .btn.ghost{background:rgba(8,23,39,.88);border:1px solid rgba(74,176,210,.19);color:#a8bfd3}
+#v-chart>.qt-toolbar .btn.ghost:hover{border-color:rgba(57,221,255,.55);color:#d9f9ff;box-shadow:0 0 13px rgba(57,221,255,.10)}
+#v-chart>.qt-toolbar .pill{height:25px;display:inline-flex;align-items:center;padding:0 9px;border:1px solid rgba(57,221,255,.16);border-radius:6px;background:rgba(57,221,255,.06);font:600 10px "Space Grotesk",sans-serif;color:#87a4bc;flex:0 0 auto}
+#v-chart>.qt-toolbar .pill.ok{color:#4cf2d1;border-color:rgba(76,242,209,.28);background:rgba(76,242,209,.07)}
+#v-chart>.qt-toolbar .pill.bad{color:#ff719b;border-color:rgba(255,95,145,.28);background:rgba(255,95,145,.07)}
+#v-chart>.qt-toolbar .px{display:flex;gap:12px;margin-left:auto;padding-left:6px;flex:0 0 auto;font:600 12px "Space Grotesk",sans-serif}
+#v-chart>.qt-toolbar .px small{font-size:9px;letter-spacing:.08em;color:#607d95;text-transform:uppercase}
+#v-chart>.qt-toolbar .px b{font-size:11px;color:#b8d1e5}
+#v-chart>.qt-toolbar .qt-settings-button{margin-left:4px;border-color:rgba(57,221,255,.35);color:#50e4ff}
+#v-chart>.qt-toolbar .qt-settings-button span{font-size:15px;margin-right:3px}
+#v-chart>.qt-toolbar .symw.open #sym{border-color:#39ddff;box-shadow:0 0 0 2px rgba(57,221,255,.12),0 0 16px rgba(57,221,255,.12)}
+#symDd{background:#081321;border:1px solid rgba(57,221,255,.28);border-radius:9px;box-shadow:0 18px 46px rgba(0,0,0,.62),0 0 22px rgba(57,221,255,.08);max-height:min(72vh,620px);min-width:290px;max-width:min(440px,calc(100vw - 20px));padding:6px}
+#symDd .so{padding:8px 10px;border-radius:6px}
+#symDd .so b{font:700 12px "Space Grotesk",sans-serif;color:#d7edfa;min-width:100px}
+#symDd .so span{font-size:11px;color:#7f9ab1}
+#symDd .so small{border-color:rgba(57,221,255,.2);color:#64dff5}
+#symDd .so:hover,#symDd .so.hi{background:rgba(57,221,255,.09)}
+#symDd .so.on b{color:#4fe8ff}
+#symDd .so.na{opacity:.72}
+#symDd .sn{color:#ff719b}
+#v-chart>#chartCard{position:relative;margin:0!important;padding:0!important;width:100%;height:calc(100dvh - 54px)!important;min-height:260px;border:0!important;border-radius:0!important;background:#050a13!important;box-shadow:none!important;overflow:hidden}
+#chartCard::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background:linear-gradient(rgba(57,221,255,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(57,221,255,.018) 1px,transparent 1px);background-size:64px 64px;opacity:.34}
+#cw{position:absolute;z-index:1;inset:0 0 32px!important;border-radius:0!important;background:#050a13;overflow:hidden}
+#chart{background:#050a13;min-height:150px}
+#ohlc{left:14px;top:10px;color:#7894ad;font:11px/1.5 "Space Grotesk",sans-serif;text-shadow:0 1px 4px #030710}
+#legend{z-index:7;color:#9cb6c9}
+#clk{bottom:3px;right:8px;z-index:12}
+#clkB{height:24px;border:1px solid rgba(57,221,255,.15);border-radius:5px;background:rgba(6,17,29,.85);color:#8ba5bb;font:10px "Space Grotesk",sans-serif}
+#tzp{background:#081321;border-color:rgba(57,221,255,.26);box-shadow:0 16px 48px rgba(0,0,0,.6)}
+#pvtPanel{background:#081321;border-color:rgba(57,221,255,.25)}
+#v-chart .xmap-panel{background:rgba(7,17,29,.97)}
+/* Overlay workspaces: chart stays mounted behind these panels. */
+.view.qt-overlay{display:none!important;position:fixed!important;z-index:150;inset:54px 0 0!important;width:100vw;height:calc(100dvh - 54px);margin:0!important;padding:18px 16px 24px!important;overflow:auto!important;background:rgba(2,7,14,.83);backdrop-filter:blur(13px);-webkit-backdrop-filter:blur(13px)}
+.view.qt-overlay.on{display:block!important}
+.qt-overlay-panel{width:min(1160px,100%);margin:0 auto 26px;padding:16px;border:1px solid rgba(57,221,255,.22);border-radius:13px;background:linear-gradient(155deg,rgba(10,22,38,.98),rgba(5,12,23,.98));box-shadow:0 22px 80px rgba(0,0,0,.58),0 0 38px rgba(57,221,255,.065)}
+.qt-overlay-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 2px 14px;margin-bottom:14px;border-bottom:1px solid rgba(57,221,255,.17)}
+.qt-overlay-head h2{margin:3px 0 0;color:#e2f2fc;font:700 17px "Space Grotesk",sans-serif;letter-spacing:.015em}
+.qt-eyebrow{font:700 9px "Space Grotesk",sans-serif;letter-spacing:.16em;color:#42dff7}
+.qt-subtitle{font-size:12px;font-weight:500;color:#7895ac}
+.qt-close{width:32px;height:32px;flex:0 0 auto;border:1px solid rgba(57,221,255,.22);border-radius:7px;background:rgba(57,221,255,.06);color:#9fc1d5;font-size:21px;line-height:1;cursor:pointer}
+.qt-close:hover{color:#e9fbff;border-color:#39ddff;box-shadow:0 0 15px rgba(57,221,255,.14)}
+.qt-overlay .card{border:1px solid rgba(73,158,197,.18)!important;border-radius:10px!important;background:rgba(8,18,31,.91)!important;box-shadow:none!important;backdrop-filter:none}
+.qt-overlay .card h2{color:#dff2ff;font-size:14px}
+.qt-overlay .msg{color:#829bb1}
+.qt-overlay input,.qt-overlay select,.qt-overlay textarea{background:#06111e;border-color:rgba(68,168,202,.24);border-radius:7px;color:#d8eaf7}
+.qt-overlay input:focus,.qt-overlay select:focus{border-color:#39ddff;box-shadow:0 0 0 2px rgba(57,221,255,.10)}
+.qt-overlay .btn{border-radius:7px;background:linear-gradient(115deg,#34dff7,#7199ff 60%,#a879ff);color:#03101c;box-shadow:0 0 14px rgba(57,221,255,.12)}
+.qt-overlay .btn.ghost{background:rgba(7,23,39,.92);border:1px solid rgba(67,178,211,.22);color:#a9c3d6;box-shadow:none}
+.qt-overlay .btn.ghost:hover{border-color:#39ddff;color:#e2f8ff}
+.qt-indicator-panel{max-height:calc(100dvh - 92px);overflow:auto}
+#v-ind .grid{grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px}
+#v-ind .f{border-top-color:rgba(57,221,255,.12)}
+#v-ind .pill{background:rgba(57,221,255,.08);color:#61dff5;border:1px solid rgba(57,221,255,.18)}
+#v-ind .tf{border-radius:6px}
+#v-ind .tf.on{background:rgba(57,221,255,.12);color:#53e7ff;box-shadow:inset 0 0 0 1px rgba(57,221,255,.3)}
+.qt-connection-panel{width:min(760px,100%)}
+#ctCard{max-width:none!important;padding:18px!important}
+#cacheCard{max-width:none!important;margin-top:12px!important}
+.ct-card-heading{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.ct-card-heading h2{margin:0 0 3px!important;font-size:16px!important}
+.ct-card-heading .msg{margin:0;font:600 9px "Space Grotesk",sans-serif;letter-spacing:.11em}
+.ct-logo{display:grid;place-items:center;width:42px;height:42px;border:1px solid rgba(57,221,255,.38);border-radius:9px;background:rgba(57,221,255,.08);font:800 16px Orbitron,sans-serif;color:#43e8ff;text-shadow:0 0 10px rgba(57,221,255,.44)}
+.ct-state{margin-left:auto;padding:5px 8px;border:1px solid rgba(255,95,145,.23);border-radius:5px;background:rgba(255,95,145,.06);color:#ff7ba1;font:700 9px "Space Grotesk",sans-serif;letter-spacing:.1em;white-space:nowrap}
+.ct-state.is-connected{color:#4df2d0;border-color:rgba(76,242,208,.28);background:rgba(76,242,208,.07)}
+#ctCard label.msg{display:block;margin-top:12px;font:600 10px "Space Grotesk",sans-serif;letter-spacing:.045em;color:#91a9bd}
+#ctCard .kv{margin-top:5px}
+#ctCard .kv input,#ctCard .kv select{height:37px;font:12px "Space Grotesk",sans-serif}
+#ctCard .kv .btn{min-width:66px}
+#cMsg{display:block;min-width:120px;flex:1 1 100%;padding-top:3px;font-size:11px;line-height:1.5}
+#cacheCard h2{margin-bottom:5px}
+#csBody .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#csBody .f{border-color:rgba(57,221,255,.12)}
+#csBody .f label{font-size:12px;color:#a8bed0}
+#csBody .bar{gap:7px}
+#csBody .btn{font-size:11px}
+/* Dynamic broker list uses a tall compact picker with a separate hint. */
+#symDd .so[data-broker="1"] small{max-width:100px;overflow:hidden;text-overflow:ellipsis}
+/* Keep other old workspaces in the source but do not show a sidebar navigation. */
+#v-tpo,#v-quant,#v-elliott,#v-stats,#v-options,#v-qqqOptions,#v-gldOptions{display:none!important}
+@media(max-width:900px){
+  #v-chart>.qt-toolbar{gap:6px;padding:0 8px;height:50px;min-height:50px}
+  .qt-brand-word{font-size:10px;letter-spacing:.08em}
+  #v-chart>.qt-toolbar .symw{width:104px;flex-basis:104px}
+  #v-chart>.qt-toolbar .px{display:none}
+  #v-chart>.qt-toolbar .btn{padding:0 8px;font-size:10px}
+  .view#v-chart{padding-top:50px}
+  #v-chart>#chartCard{height:calc(100dvh - 50px)!important}
+  .view.qt-overlay{inset:50px 0 0!important;height:calc(100dvh - 50px)}
+}
+@media(max-width:620px){
+  .qt-brand{gap:5px}.qt-brand-mark{width:19px}.qt-brand-word{font-size:9px}
+  .qt-toolbar-divider{height:21px}
+  #v-chart>.qt-toolbar .qt-brand{padding-right:0}
+  #v-chart>.qt-toolbar .btn[data-go="ind"]{font-size:0;padding:0 9px}
+  #v-chart>.qt-toolbar .btn[data-go="ind"]::after{content:"ƒx";font-size:11px}
+  #v-chart>.qt-toolbar #dttBtn{display:none}
+  #v-chart>.qt-toolbar #xmapToggle{display:none}
+  #v-chart>.qt-toolbar #pvtToggle{display:none}
+  #v-chart>.qt-toolbar .qt-settings-button{font-size:0;padding:0 10px}
+  #v-chart>.qt-toolbar .qt-settings-button span{font-size:16px;margin:0}
+  .view.qt-overlay{padding:10px 8px 20px!important}
+  .qt-overlay-panel{padding:11px;border-radius:9px}
+  #csBody .grid{grid-template-columns:1fr}
+  #v-ind .grid{grid-template-columns:1fr}
+  .ct-card-heading{align-items:flex-start;flex-wrap:wrap}
+  .ct-state{margin-left:auto}
+}
+@media(prefers-reduced-motion:reduce){.qt-brand-mark i{box-shadow:none}}
+
+/* Clean chart-first toolbar: only the requested chart controls remain visible. */
+#v-chart>.qt-toolbar #st{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v-chart>.qt-toolbar .qt-settings-button{display:inline-flex;align-items:center;gap:5px;margin-left:2px}
+#v-chart>.qt-toolbar .qt-settings-button span{font-size:14px;line-height:1}
+/* DTT is catalogued with the other indicators, not exposed as a separate chart-toolbar tool. */
+.dtt-library-card{border-color:rgba(57,221,255,.27)!important;background:linear-gradient(145deg,rgba(8,24,39,.98),rgba(10,14,29,.98))!important;box-shadow:inset 0 0 24px rgba(57,221,255,.035)}
+.dtt-library-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.dtt-library-top h2{margin:0 0 7px!important}
+.dtt-library-state{flex:0 0 auto;color:#43f4d0!important;border-color:rgba(67,244,208,.28)!important}
+.dtt-library-state.dtt-off{color:#8aa1b6!important;border-color:rgba(138,161,182,.2)!important}
+.dtt-library-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.dtt-settings-wrap{margin-top:12px!important}
+.dtt-settings-wrap[hidden]{display:none!important}
+.dtt-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.dtt-head .bar{display:flex;gap:7px;flex:0 0 auto}
+@media(max-width:620px){#v-chart>.qt-toolbar #st{max-width:110px}.dtt-head{flex-direction:column}.dtt-head .bar{width:100%}}
+
+/* ===== Multi-chart workspace / split layouts ===== */
+#v-chart>.qt-toolbar .qt-layout-button{display:inline-flex;align-items:center;gap:7px;border-color:rgba(57,221,255,.28);color:#bfefff;padding:0 10px}
+#v-chart>.qt-toolbar .qt-layout-glyph{font-size:16px;line-height:1;color:#54eaff;text-shadow:0 0 10px rgba(57,221,255,.3)}
+#cw{display:flex;flex-direction:column;gap:0;padding:0;}
+.qt-chart-cell{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:#050a13;}
+.qt-primary-cell{flex:1 1 0;width:100%;height:100%;}
+.qt-primary-cell>#chart{position:relative;flex:1 1 0;min-height:140px;width:100%;}
+.qt-primary-cell>#panes{display:contents;}
+#cw.qt-layout-grid{display:grid;gap:3px;padding:3px;background:#07121e;}
+#cw.qt-layout-grid>.qt-primary-cell{width:auto;height:auto;min-width:0;min-height:0;border:1px solid rgba(57,221,255,.18);box-shadow:inset 0 0 24px rgba(57,221,255,.018);}
+#cw.qt-layout-2v{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+#cw.qt-layout-2h{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+#cw.qt-layout-3a{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+#cw.qt-layout-3a>.qt-primary-cell{grid-row:1 / span 2}
+#cw.qt-layout-3b{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1.35fr) minmax(0,1fr)}
+#cw.qt-layout-3b>.qt-primary-cell{grid-column:1 / span 2}
+#cw.qt-layout-4{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.qt-secondary-head{height:31px;flex:0 0 31px;display:flex;align-items:center;gap:6px;padding:0 8px;min-width:0;border-bottom:1px solid rgba(57,221,255,.16);background:linear-gradient(90deg,rgba(8,25,42,.98),rgba(8,15,29,.98));}
+.qt-secondary-tag{flex:0 0 auto;color:#50e4ff;font:700 9px "Space Grotesk",sans-serif;letter-spacing:.1em;}
+.qt-secondary-head select{height:23px;min-width:0;width:auto;max-width:46%;padding:0 20px 0 7px;border:1px solid rgba(57,221,255,.19);border-radius:5px;background:#061321;color:#cde8f7;font:600 10px "Space Grotesk",sans-serif;}
+.qt-secondary-head select.qt-secondary-symbol{flex:1 1 110px;max-width:55%;}
+.qt-secondary-head select.qt-secondary-tf{flex:0 0 100px!important;width:100px!important;min-width:100px!important;max-width:100px!important;box-sizing:border-box;padding-left:10px;padding-right:25px;font-size:11px;letter-spacing:.025em;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.qt-secondary-status{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#718ca3;font:9px "Space Grotesk",sans-serif;}
+.qt-secondary-chart{position:relative;flex:1 1 0;min-height:90px;width:100%;background:#050a13;}
+.qt-secondary-chart>.qt-drawing-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;}
+.qt-secondary-chart.dwa,.qt-secondary-chart.dwa *{cursor:crosshair!important;}
+.qt-secondary-chart.dwh,.qt-secondary-chart.dwh *{cursor:var(--dwc,pointer)!important;}
+.qt-secondary-chart.dwa,.qt-secondary-chart.dwn,.qt-secondary-chart.dwn *{touch-action:none;}
+.qt-secondary-chart.is-loading::after{content:attr(data-message);position:absolute;inset:0;display:grid;place-items:center;padding:15px;text-align:center;color:#7090a8;font:11px "Space Grotesk",sans-serif;background:rgba(3,8,16,.30);pointer-events:none;}
+.qt-secondary-cell{border:1px solid rgba(57,221,255,.18);}
+.qt-secondary-cell:hover{border-color:rgba(57,221,255,.38);}
+.qt-layout-popover{position:fixed;z-index:260;width:202px;padding:10px;border:1px solid rgba(57,221,255,.27);border-radius:10px;background:linear-gradient(155deg,#101b2b,#080f1b);box-shadow:0 18px 50px rgba(0,0,0,.68),0 0 22px rgba(57,221,255,.08);color:#cfe4f3;}
+.qt-layout-popover[hidden]{display:none!important}
+.qt-layout-pop-title{margin:1px 0 7px;color:#829bb0;font:700 9px "Space Grotesk",sans-serif;letter-spacing:.13em;}
+.qt-layout-options{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
+.qt-layout-options button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:47px;padding:5px;border:1px solid rgba(115,155,184,.16);border-radius:6px;background:#0a1422;color:#9eb4c7;cursor:pointer;}
+.qt-layout-options button:hover,.qt-layout-options button[aria-pressed="true"]{border-color:#39ddff;color:#e4faff;background:rgba(57,221,255,.08);box-shadow:inset 0 0 0 1px rgba(57,221,255,.10),0 0 12px rgba(57,221,255,.08)}
+.qt-layout-options button b{font:700 9px "Space Grotesk",sans-serif;}
+.qt-layout-icon{display:grid;width:28px;height:20px;gap:2px;}
+.qt-layout-icon i{display:block;border:1px solid currentColor;border-radius:1px;background:rgba(57,221,255,.04);}
+.qt-layout-icon.one{grid-template-columns:1fr;grid-template-rows:1fr}
+.qt-layout-icon.two-v{grid-template-columns:1fr 1fr;grid-template-rows:1fr}
+.qt-layout-icon.two-h{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+.qt-layout-icon.three-a{grid-template-columns:1.35fr 1fr;grid-template-rows:1fr 1fr}.qt-layout-icon.three-a i:first-child{grid-row:1 / span 2}
+.qt-layout-icon.three-b{grid-template-columns:1fr 1fr;grid-template-rows:1.2fr 1fr}.qt-layout-icon.three-b i:first-child{grid-column:1 / span 2}
+.qt-layout-icon.four{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.qt-layout-separator{height:1px;margin:10px 0 8px;background:rgba(57,221,255,.15)}
+.qt-sync-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 10px;}
+.qt-sync-grid label{display:flex;align-items:center;justify-content:space-between;gap:7px;color:#b6c9d8;font:11px "Space Grotesk",sans-serif;}
+.qt-sync-grid label.muted{opacity:.42}
+.qt-sync-grid input{width:14px;height:14px;margin:0;accent-color:#a879ff}
+.qt-layout-note{margin:9px 0 0;color:#70879a;font:9px/1.4 "Space Grotesk",sans-serif;}
+
+/* ===== Indicator Library: TradingView-like catalogue layout ===== */
+#v-ind.view.qt-overlay.on{display:flex!important;align-items:center;justify-content:center;padding:14px!important;overflow:hidden!important;inset:0!important;height:100dvh!important;}
+#v-ind .qt-indicator-panel{width:min(1145px,calc(100vw - 42px));height:min(700px,calc(100dvh - 48px));max-height:calc(100dvh - 48px);display:flex;flex-direction:column;overflow:hidden;padding:0;border:1px solid rgba(135,154,180,.28);border-radius:17px;background:linear-gradient(160deg,#1b1c26 0%,#11131a 38%,#0d0f14 100%);box-shadow:0 28px 100px rgba(0,0,0,.75),0 0 40px rgba(57,221,255,.045);}
+.qt-indicator-heading{height:46px;flex:0 0 46px;display:flex;align-items:center;justify-content:center;position:relative;border-bottom:1px solid rgba(153,165,186,.12);background:linear-gradient(180deg,rgba(255,255,255,.025),transparent);}
+.qt-indicator-heading strong{font:700 12px "Space Grotesk",sans-serif;color:#e8edf4;}
+.qt-indicator-heading .qt-close{position:absolute;right:8px;top:7px;width:30px;height:30px;border:0;background:transparent;color:#85909e;font-size:21px;}
+.qt-indicator-heading .qt-close:hover{background:rgba(255,255,255,.06);color:#fff;box-shadow:none}
+.qt-indicator-search{height:40px;flex:0 0 40px;display:flex;align-items:center;gap:10px;margin:14px 23px 12px;padding:0 13px;border:1px solid rgba(139,151,170,.15);border-radius:9px;background:#111318;color:#8b96a5;}
+.qt-indicator-search svg{width:15px;height:15px;flex:0 0 15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;}
+.qt-indicator-search input{height:100%;min-width:0;padding:0;border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;color:#e1e8ef;font:12px "Space Grotesk",sans-serif;}
+.qt-indicator-search input::placeholder{color:#697482;}
+.qt-indicator-layout{display:grid;grid-template-columns:212px minmax(0,1fr);flex:1 1 0;min-height:0;margin:0 22px 18px;border:1px solid rgba(142,153,171,.14);border-radius:10px;overflow:hidden;background:#0d0f12;}
+.qt-indicator-nav{display:flex;flex-direction:column;gap:2px;padding:13px 9px;overflow:auto;border-right:1px solid rgba(142,153,171,.16);background:#111317;}
+.qt-indicator-nav .nav-caption{padding:4px 9px 7px;color:#707987;font:700 9px "Space Grotesk",sans-serif;letter-spacing:.12em;}
+.qt-indicator-nav .nav-caption:not(:first-child){margin-top:8px;}
+.qt-indicator-nav button{height:34px;flex:0 0 34px;display:flex;align-items:center;gap:9px;padding:0 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:#a1a9b4;text-align:left;font:11px "Space Grotesk",sans-serif;cursor:pointer;}
+.qt-indicator-nav button svg{width:14px;height:14px;flex:0 0 14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+.qt-indicator-nav button .nav-count{margin-left:auto;min-width:17px;padding:2px 5px;border-radius:9px;background:rgba(168,121,255,.17);color:#c3a4ff;text-align:center;font:700 9px "Space Grotesk",sans-serif;}
+.qt-indicator-nav button:hover{background:rgba(255,255,255,.045);color:#e5ebf2;}
+.qt-indicator-nav button.active{border-color:rgba(168,121,255,.35);background:linear-gradient(90deg,rgba(168,121,255,.17),rgba(89,107,200,.12));color:#e5dcff;box-shadow:inset 0 0 0 1px rgba(168,121,255,.08);}
+.qt-indicator-results{min-width:0;min-height:0;overflow:auto;padding:12px 13px 18px;background:#0d0f11;scrollbar-color:#616873 #14171c;scrollbar-width:thin;}
+.qt-indicator-section{margin:4px 3px 8px;color:#727b88;font:700 9px "Space Grotesk",sans-serif;letter-spacing:.11em;}
+.qt-indicator-row{min-height:52px;display:grid;grid-template-columns:minmax(0,1fr) 32px 32px 55px;align-items:center;gap:8px;padding:8px 5px;border-bottom:1px solid rgba(159,169,183,.10);}
+.qt-indicator-row:hover{background:rgba(255,255,255,.022);}
+.qt-indicator-info{min-width:0;}
+.qt-indicator-name-line{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap;}
+.qt-indicator-name{color:#e0e5eb;font:700 12px "Space Grotesk",sans-serif;}
+.qt-indicator-meta{padding:2px 5px;border:1px solid rgba(128,142,162,.17);border-radius:5px;color:#84909e;font:8px "Space Grotesk",sans-serif;letter-spacing:.025em;}
+.qt-indicator-desc{margin-top:3px;color:#9aa2ad;font:10px/1.35 "Space Grotesk",sans-serif;}
+.qt-indicator-action{width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#858d98;cursor:pointer;}
+.qt-indicator-action svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.qt-indicator-action:hover{background:rgba(255,255,255,.06);color:#d7eaff;}
+.qt-indicator-action.is-fav{color:#e9bd5b;}
+.qt-indicator-action.is-fav svg{fill:rgba(233,189,91,.13);}
+.qt-indicator-toggle{height:25px;min-width:49px;padding:0 8px;border:1px solid rgba(140,151,168,.18);border-radius:20px;background:#171a20;color:#8b939e;font:700 9px "Space Grotesk",sans-serif;cursor:pointer;}
+.qt-indicator-toggle[aria-pressed="true"]{border-color:rgba(168,121,255,.5);background:#8f4fe7;color:#fff;box-shadow:0 0 12px rgba(143,79,231,.18);}
+.qt-indicator-empty{display:grid;place-items:center;min-height:180px;color:#788391;font:11px "Space Grotesk",sans-serif;text-align:center;}
+.qt-indicator-results .dtt-settings-wrap{margin:10px 0 0!important;}
+@media(max-width:760px){
+  #v-chart>.qt-toolbar .qt-layout-button span:last-child{display:none}
+  #cw.qt-layout-2v,#cw.qt-layout-4{grid-template-columns:1fr;grid-template-rows:repeat(auto-fit,minmax(190px,1fr));overflow:auto}
+  #cw.qt-layout-3a,#cw.qt-layout-3b{grid-template-columns:1fr;grid-template-rows:repeat(auto-fit,minmax(190px,1fr))}
+  #cw.qt-layout-3a>.qt-primary-cell,#cw.qt-layout-3b>.qt-primary-cell{grid-column:auto;grid-row:auto}
+  .qt-indicator-layout{grid-template-columns:150px minmax(0,1fr);margin:0 10px 12px;}
+  .qt-indicator-search{margin:10px 10px 9px}
+  #v-ind .qt-indicator-panel{width:calc(100vw - 12px);height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);border-radius:11px}
+  .qt-indicator-row{grid-template-columns:minmax(0,1fr) 26px 26px 48px;gap:3px;padding:8px 2px}
+  .qt-indicator-name{font-size:10px}.qt-indicator-desc{font-size:9px}
+  .qt-indicator-action{width:25px;height:28px}
+  .qt-indicator-toggle{min-width:44px}
+}
+@media(max-width:520px){
+  .qt-indicator-layout{grid-template-columns:118px minmax(0,1fr)}
+  .qt-indicator-nav{padding:8px 5px}
+  .qt-indicator-nav button{padding:0 6px;font-size:9px;gap:5px}
+  .qt-indicator-nav button svg{width:12px;height:12px;flex-basis:12px}
+  .qt-indicator-nav .nav-caption{padding-left:6px;font-size:8px}
+  .qt-indicator-results{padding:8px 7px}
+  .qt-indicator-row{grid-template-columns:minmax(0,1fr) 22px 22px 43px;gap:1px}
+  .qt-indicator-action{width:22px}
+  .qt-indicator-action svg{width:13px;height:13px}
+  .qt-indicator-name-line{gap:4px}
+}
+
+/* Active split chart selection: indicator and visual settings target this cell only. */
+#cw>.qt-chart-cell{position:relative;min-width:0;min-height:0;}
+#cw>.qt-chart-cell.is-active{outline:1px solid rgba(57,221,255,.78);outline-offset:-1px;box-shadow:inset 0 0 0 1px rgba(57,221,255,.12),0 0 15px rgba(57,221,255,.07);z-index:1;}
+#cw>.qt-chart-cell.is-active::after{content:"ACTIVE";position:absolute;top:5px;right:7px;z-index:8;padding:2px 5px;border:1px solid rgba(57,221,255,.38);border-radius:4px;background:rgba(3,15,26,.82);color:#5ce9ff;font:700 8px "Space Grotesk",sans-serif;letter-spacing:.1em;pointer-events:none;}
+.qt-secondary-cell{display:flex;flex-direction:column;overflow:hidden;}
+.qt-secondary-panes{display:flex;flex:0 0 auto;flex-direction:column;min-height:0;background:#050a13;}
+.qt-secondary-panes:empty{display:none;}
+.qt-secondary-panes .pn{flex:0 0 auto;}
+
+/* v1.3 · selected-chart indicator scope and resilient overlay controls */
+.qt-indicator-heading-title{display:flex;align-items:baseline;gap:12px;min-width:0}
+#indTarget{font:500 9px "Space Grotesk",sans-serif;color:#55cde8;letter-spacing:.08em;text-transform:uppercase;opacity:.82}
+.qt-indicator-heading{position:relative;z-index:2}
+.qt-toolbar [data-go]{position:relative;z-index:2;pointer-events:auto;cursor:pointer}
+.qt-overlay{pointer-events:auto}
+.qt-overlay-panel{pointer-events:auto}
