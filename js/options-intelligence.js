@@ -6,7 +6,7 @@
   'use strict';
 
   const API = 'https://api.gexadecimal.dev';
-  const BUILD = 'OI-2026.12.18-r6';
+  const BUILD = 'OI-2026.12.18-r7';
   const CFG = {
     symbol: 'QQQ', refreshMs: 60_000, expiriesRefreshMs: 300_000,
     riskFreeRate: 0.04, dividendYield: 0.0045,
@@ -14,7 +14,8 @@
     // Modelling assumption (NOT observed dealer inventory): sign applied to Call / Put exposure.
     sign: { call: 1, put: -1 },
     minCoverage: 0.5, minModelContracts: 10, staleAfterMs: 5 * 60_000,
-    ratioMin: 25, ratioMax: 70, minZonePx: 8
+    ratioMin: 25, ratioMax: 70, minZonePx: 8,
+    alert: { nearPct: 0.0008, strongScore: 70, nearCooldown: 5 * 60e3, crossCooldown: 60e3 }
   };
   const GROUPS = {
     gamma: { label: 'Gamma Structure', color: '#f2c14e', enabled: true },
@@ -27,12 +28,12 @@
     enabled: true, expiry: null, expiryList: [], spot: null, chain: [], lines: [],
     lastLoad: 0, lastExpiryLoad: 0, busy: false, error: '', levels: null,
     quality: null, nyDate: '', groupEnabled: Object.fromEntries(Object.keys(GROUPS).map(k => [k, true])),
-    zoneHost: null, panel: null, closedFlag: false, detail: false, zonesOn: true, zonePx: 24, zoneOpacity: 1, expiryMode: 'nearest', expiries: [], ratioMode: 'auto', lockedRatio: null, lockedTs: 0, ratioSource: 'live', lockSavedAt: 0, pending: false, expWarn: '', series: null, lineSig: '', zoneSig: '', version: 0, meta: null, nasPrice: null, ratio: null, warn: ''
+    zoneHost: null, panel: null, closedFlag: false, detail: false, zonesOn: true, zonePx: 24, zoneOpacity: 1, expiryMode: 'nearest', expiries: [], ratioMode: 'auto', lockedRatio: null, lockedTs: 0, ratioSource: 'live', lockSavedAt: 0, pending: false, expWarn: '', anchorRatio: null, signMode: 'std', alertsOn: true, alertSound: false, prevNas: null, prevItems: null, prevVersion: -1, alertMemo: {}, alertLog: [], audio: null, series: null, lineSig: '', zoneSig: '', version: 0, meta: null, nasPrice: null, ratio: null, warn: ''
   };
   const $ = id => document.getElementById(id);
   const SKEY = 'oi-overlay-settings';
-  const loadSettings = () => { try { const j = JSON.parse(localStorage.getItem(SKEY) || '{}'); if (typeof j.zonesOn === 'boolean') state.zonesOn = j.zonesOn; if (Number.isFinite(j.zonePx)) state.zonePx = clamp(j.zonePx, 0, 160); if (Number.isFinite(j.zoneOpacity)) state.zoneOpacity = clamp(j.zoneOpacity, .2, 1); if (typeof j.detail === 'boolean') state.detail = j.detail; if (['nearest','week','d7','d14','d30'].includes(j.expiryMode)) state.expiryMode = j.expiryMode; if (['auto','live','locked'].includes(j.ratioMode)) state.ratioMode = j.ratioMode; const r = JSON.parse(localStorage.getItem('oi-ratio-lock') || 'null'); if (r && r.ratio > 0 && r.ts) { state.lockedRatio = r.ratio; state.lockedTs = r.ts; } } catch (_) {} };
-  const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify({ zonesOn: state.zonesOn, zonePx: state.zonePx, zoneOpacity: state.zoneOpacity, detail: state.detail, expiryMode: state.expiryMode, ratioMode: state.ratioMode })); } catch (_) {} };
+  const loadSettings = () => { try { const j = JSON.parse(localStorage.getItem(SKEY) || '{}'); if (typeof j.zonesOn === 'boolean') state.zonesOn = j.zonesOn; if (Number.isFinite(j.zonePx)) state.zonePx = clamp(j.zonePx, 0, 160); if (Number.isFinite(j.zoneOpacity)) state.zoneOpacity = clamp(j.zoneOpacity, .2, 1); if (typeof j.detail === 'boolean') state.detail = j.detail; if (['nearest','week','d7','d14','d30'].includes(j.expiryMode)) state.expiryMode = j.expiryMode; if (['auto','live','locked'].includes(j.ratioMode)) state.ratioMode = j.ratioMode; if (typeof j.alertsOn === 'boolean') state.alertsOn = j.alertsOn; if (typeof j.alertSound === 'boolean') state.alertSound = j.alertSound; if (j.signMode === 'inv') { state.signMode = 'inv'; CFG.sign = { call: -1, put: 1 }; } localStorage.removeItem('oi-history'); const r = JSON.parse(localStorage.getItem('oi-ratio-lock') || 'null'); if (r && r.ratio > 0 && r.ts) { state.lockedRatio = r.ratio; state.lockedTs = r.ts; } } catch (_) {} };
+  const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify({ zonesOn: state.zonesOn, zonePx: state.zonePx, zoneOpacity: state.zoneOpacity, detail: state.detail, expiryMode: state.expiryMode, ratioMode: state.ratioMode, alertsOn: state.alertsOn, alertSound: state.alertSound, signMode: state.signMode })); } catch (_) {} };
   const num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
   const fmt = v => Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—';
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -295,6 +296,7 @@
     const enough = modelRows.length >= CFG.minModelContracts;
     const gammaFlip = enough ? rootFor(modelRows, spot, T, 'gamma') : null;
     const deltaFlip = enough ? rootFor(modelRows, spot, T, 'delta') : null;
+    const netGexAtSpot = enough ? exposureAt(modelRows, spot, T, 'gamma') : null;
     const vannaFlip = enough ? rootFor(modelRows, spot, T, 'vanna') : null;
     const charmFlip = enough ? rootFor(modelRows, spot, T, 'charm') : null;
     const strongestGamma = perStrike.slice().sort((a, b) => Math.abs(b.netGex) - Math.abs(a.netGex))[0];
@@ -352,8 +354,88 @@
       atmIV, expectedMove: move, expectedHigh: move ? spot + move : null, expectedLow: move ? spot - move : null,
       expectedHigh2: move ? spot + 2 * move : null, expectedLow2: move ? spot - 2 * move : null,
       positiveGexZones: posZones, negativeGexZones: negZones, oiZones, volumeZones: volZones, anomaly,
-      perStrike, quality, strength, T
+      perStrike, quality, strength, netGexAtSpot, T
     };
+  }
+
+
+  // ---------- Dealer sign convention (model assumption) ----------
+  function setSign(mode) {
+    state.signMode = mode === 'inv' ? 'inv' : 'std';
+    CFG.sign = state.signMode === 'inv' ? { call: -1, put: 1 } : { call: 1, put: -1 };
+    if (state.chain.length && state.spot) { state.levels = calculate(state.chain, state.spot, state.expiry); state.quality = state.levels.quality; state.version++; state.lineSig = ''; state.zoneSig = ''; }
+  }
+
+  // ---------- Gamma regime ----------
+  function regimeInfo(L, ratio, nas) {
+    if (!L || L.netGexAtSpot === null || L.netGexAtSpot === undefined || !L.quality || !L.quality.okModel) return null;
+    const pos = L.netGexAtSpot > 0, flip = L.gammaFlip > 0 && ratio ? L.gammaFlip * ratio : null;
+    return { pos, flip, distPct: flip && nas ? (nas - flip) / nas * 100 : null };
+  }
+  function updateRegime() {
+    const el = $('oi-regime'); if (!el) return;
+    const r = state.levels && state.ratio && !state.warn.match(/ngoài vùng|đã cũ/) ? regimeInfo(state.levels, state.ratio, state.nasPrice) : null;
+    if (!r || !state.enabled) { el.hidden = true; return; }
+    el.hidden = false; el.className = 'oi-regime ' + (r.pos ? 'pos' : 'neg');
+    const where = r.distPct === null ? '' : ` · ${r.distPct >= 0 ? 'trên' : 'dưới'} Flip ${r.distPct >= 0 ? '+' : ''}${r.distPct.toFixed(2)}%`;
+    el.textContent = `${r.pos ? 'GAMMA DƯƠNG' : 'GAMMA ÂM'}${where} · MÔ HÌNH${state.signMode === 'inv' ? ' (đảo dấu)' : ''}`;
+    el.title = (r.pos ? 'Net gamma theo mô hình > 0: thường giá hồi về (mean-reverting).' : 'Net gamma theo mô hình < 0: biến động có xu hướng khuếch đại.')
+      + ' Quy ước: ' + (state.signMode === 'inv' ? 'Call âm / Put dương' : 'Call dương / Put âm') + '. Đây là mô hình từ OI công khai, không phải vị thế dealer thực.';
+  }
+
+  // ---------- Alerts (pure detection; delivery is separate) ----------
+  function alertItems(L, ratio) {
+    const out = [];
+    for (const d of levelDefs()) {
+      if (d.type !== 'line' || /σ/.test(d.label) || !(L[d.key] > 0)) continue;
+      const st = L.strength && L.strength[d.key], score = st ? st.score : 0;
+      out.push({ key: d.key, label: d.label, price: L[d.key] * ratio, score, tier: st ? st.tier : 'WEAK', eligible: d.key === 'gammaFlip' || score >= CFG.alert.strongScore });
+    }
+    return out;
+  }
+  const side = (price, level) => price > level ? 1 : price < level ? -1 : 0;
+  function detectAlerts(prevPrice, now, items, prevLevels, memo, ts) {
+    const a = CFG.alert, out = [];
+    for (const it of items) {
+      if (!it.eligible) continue;
+      const pl = prevLevels && prevLevels[it.key];
+      const crossed = prevPrice !== null && pl !== undefined && side(prevPrice, pl) !== 0 && side(now, it.price) !== 0 && side(prevPrice, pl) !== side(now, it.price);
+      const kx = it.key + ':x', kn = it.key + ':n';
+      if (crossed) {
+        if (!(memo[kx] > ts - a.crossCooldown)) { memo[kx] = ts; memo[kn] = ts; out.push({ type: 'cross', dir: now > it.price ? 'up' : 'down', ...it }); }
+      } else if (Math.abs(now - it.price) <= it.price * a.nearPct && !(memo[kn] > ts - a.nearCooldown)) {
+        memo[kn] = ts; out.push({ type: 'near', ...it });
+      }
+    }
+    return out;
+  }
+  function toast(text, cls) {
+    const box = $('oi-toasts'); if (!box) return;
+    const el = document.createElement('div'); el.className = 'oi-toast ' + (cls || ''); el.textContent = text; box.appendChild(el);
+    while (box.children.length > 4) box.firstChild.remove();
+    setTimeout(() => el.remove(), 9000);
+  }
+  function beep() {
+    try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const ctx = state.audio || (state.audio = new AC());
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.value = .05; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .18); } catch (_) {}
+  }
+  function deliver(alerts) {
+    for (const a of alerts) {
+      const txt = a.type === 'cross'
+        ? `${a.dir === 'up' ? '▲' : '▼'} Giá cắt ${a.label} ${fmt(a.price)}${a.key === 'gammaFlip' ? ' · đổi vùng gamma (mô hình)' : ''} · điểm ${a.score}`
+        : `● Giá sát ${a.label} ${fmt(a.price)} · điểm ${a.score}`;
+      state.alertLog.push({ ts: Date.now(), type: a.type, key: a.key, price: a.price, text: txt }); if (state.alertLog.length > 50) state.alertLog.shift();
+      toast(txt, a.type === 'cross' ? 'cross' : 'near');
+    }
+    if (alerts.length && state.alertSound) beep();
+  }
+
+  // One alert pass per render tick; skipped when the data version changed (levels jumped, not price).
+  function tick(L, ratio) {
+    const now = state.nasPrice, ts = Date.now(), items = alertItems(L, ratio), levels = Object.fromEntries(items.map(i => [i.key, i.price]));
+    const sameVersion = state.prevVersion === state.version, prev = sameVersion ? state.prevNas : null, prevLv = sameVersion ? state.prevItems : null;
+    if (state.alertsOn) deliver(detectAlerts(prev, now, items, prevLv, state.alertMemo, ts));
+    state.prevNas = now; state.prevItems = levels; state.prevVersion = state.version;
   }
 
   function chartIsNas() {
@@ -464,20 +546,21 @@
     const host = ensureZoneHost();
     if (typeof cs !== 'undefined' && state.series !== cs) { state.lines = []; state.lineSig = ''; state.series = cs; } // series replaced -> old lines are gone
     state.nasPrice = currentNasPrice();
-    const live = state.nasPrice && state.spot ? state.nasPrice / state.spot : null, sess = nySession();
+    if (!(state.anchorRatio > 0) && state.nasPrice && state.spot) state.anchorRatio = state.nasPrice / state.spot;
+    const live = state.anchorRatio > 0 ? state.anchorRatio : null, sess = nySession();
     if (live && sess.open && state.ratioMode !== 'locked' && Date.now() - state.lockSavedAt > 20000) { // remember the last in-session ratio
       state.lockedRatio = live; state.lockedTs = Date.now(); state.lockSavedAt = Date.now();
       try { localStorage.setItem('oi-ratio-lock', JSON.stringify({ ratio: live, ts: state.lockedTs })); } catch (_) {}
     }
     const rr = resolveRatio({ mode: state.ratioMode, live, open: sess.open, locked: state.lockedRatio, lockedTs: state.lockedTs });
     state.ratio = rr.ratio; state.ratioSource = rr.source;
-    if (!state.enabled) { clearLines(); clearZones(); if (host) host.style.display = 'none'; updateStatus(); return; }
+    if (!state.enabled) { clearLines(); clearZones(); state.prevNas = null; if (host) host.style.display = 'none'; updateRegime(); updateStatus(); return; }
     const reason = blockReason(state.ratio);
     state.warn = reason ? reason : state.warn && /overlay cũ/.test(state.warn) ? state.warn : '';
-    if (reason) { clearLines(); clearZones(); if (host) host.style.display = 'none'; updateStatus(); return; }
+    if (reason) { clearLines(); clearZones(); state.prevNas = null; if (host) host.style.display = 'none'; updateRegime(); updateStatus(); return; }
     const L = state.levels, ratio = state.ratio;
     if (host) host.style.display = 'block';
-    const lineSig = [state.version, ratio.toFixed(3), Object.values(state.groupEnabled).map(Number).join(''), state.enabled, state.detail].join('|');
+    const lineSig = [state.version, ratio.toFixed(4), Object.values(state.groupEnabled).map(Number).join(''), state.enabled, state.detail].join('|');
     if (lineSig !== state.lineSig) {
       clearLines(); state.lineSig = lineSig;
       const items = [];
@@ -519,7 +602,7 @@
         }
       }
     }
-    updateStatus();
+    tick(L, ratio); updateRegime(); updateStatus();
   }
   function updateStatus() {
     const info = $('oi-overlay-status'); if (!info) return;
@@ -544,16 +627,22 @@
         <button type="button" id="oi-overlay-toggle" aria-pressed="true">OPTIONS STRUCTURE <b>ON</b></button>
         <button type="button" id="oi-overlay-menu" aria-expanded="false" title="Level groups">LEVELS ▾</button>
       </div>
+      <div id="oi-regime" class="oi-regime" hidden></div>
       <span id="oi-overlay-status">Đang kết nối options gateway…</span>
       <div id="oi-overlay-groups" hidden>${Object.entries(GROUPS).map(([k, g]) => `<label><input type="checkbox" data-oi-group="${k}" checked><i style="--oi-group:${g.color}"></i>${g.label}</label>`).join('')}<label class="oi-detail"><input type="checkbox" id="oi-detail"><i style="--oi-group:#8aa4ba"></i>Chi tiết (level yếu, ±2σ, anomaly, cluster OI/Vol)</label>
         <label class="oi-detail"><input type="checkbox" id="oi-zones-on" checked><i style="--oi-group:#42d6a4"></i>Hiện box (zone)</label>
         <label class="oi-range"><span>Expiry gộp</span><select id="oi-expiry-mode"><option value="nearest">Gần nhất (0DTE)</option><option value="week">Hết tuần này</option><option value="d7">7 ngày</option><option value="d14">14 ngày</option><option value="d30">30 ngày</option></select></label>
         <label class="oi-range"><span>Tỷ lệ NAS/QQQ</span><select id="oi-ratio-mode"><option value="auto">Auto (khoá khi QQQ đóng cửa)</option><option value="live">Live</option><option value="locked">Đã khoá</option></select></label>
         <button type="button" id="oi-lock-now" class="oi-wide">Khoá tỷ lệ tại giá hiện tại</button>
+        <label class="oi-detail"><input type="checkbox" id="oi-alerts-on" checked><i style="--oi-group:#f5c451"></i>Cảnh báo khi giá cắt Gamma Flip / sát level mạnh</label>
+        <label class="oi-detail"><input type="checkbox" id="oi-alert-sound"><i style="--oi-group:#f5c451"></i>Phát âm báo</label>
+        <label class="oi-range"><span>Quy ước dấu gamma (mô hình)</span><select id="oi-sign-mode"><option value="std">Call dương / Put âm (chuẩn)</option><option value="inv">Call âm / Put dương (đảo)</option></select></label>
+        <small class="oi-note oi-wide">Level là mô hình từ OI công khai, không phải vị thế dealer thực và không đảm bảo hỗ trợ/kháng cự.</small>
         <label class="oi-range"><span>Độ cao box <b id="oi-px-val"></b></span><input type="range" id="oi-zone-px" min="0" max="120" step="2"></label>
         <label class="oi-range"><span>Độ đậm box <b id="oi-op-val"></b></span><input type="range" id="oi-zone-op" min="20" max="100" step="5"></label>
       </div>`;
     host.appendChild(panel); state.panel = panel;
+    const tb = document.createElement('div'); tb.id = 'oi-toasts'; host.appendChild(tb);
     $('oi-overlay-toggle').addEventListener('click', () => {
       state.enabled = !state.enabled;
       $('oi-overlay-toggle').setAttribute('aria-pressed', String(state.enabled));
@@ -570,6 +659,7 @@
       $('oi-px-val').textContent = state.zonePx > 0 ? state.zonePx + 'px' : 'Auto';
       $('oi-op-val').textContent = Math.round(state.zoneOpacity * 100) + '%';
       $('oi-zone-px').disabled = $('oi-zone-op').disabled = !state.zonesOn;
+      $('oi-alerts-on').checked = state.alertsOn; $('oi-alert-sound').checked = state.alertSound; $('oi-sign-mode').value = state.signMode;
       $('oi-expiry-mode').value = state.expiryMode; $('oi-ratio-mode').value = state.ratioMode;
     };
     loadSettings(); syncUi();
@@ -578,9 +668,12 @@
     $('oi-expiry-mode').addEventListener('change', e => { state.expiryMode = e.target.value; apply(); refresh(false); });
     $('oi-ratio-mode').addEventListener('change', e => { state.ratioMode = e.target.value; apply(); });
     $('oi-lock-now').addEventListener('click', () => {
-      const live = state.nasPrice && state.spot ? state.nasPrice / state.spot : null;
+      const live = state.anchorRatio > 0 ? state.anchorRatio : null;
       if (live) { state.lockedRatio = live; state.lockedTs = Date.now(); state.ratioMode = 'locked'; try { localStorage.setItem('oi-ratio-lock', JSON.stringify({ ratio: live, ts: state.lockedTs })); } catch (_) {} apply(); }
     });
+    $('oi-alerts-on').addEventListener('change', e => { state.alertsOn = e.target.checked; apply(); });
+    $('oi-alert-sound').addEventListener('change', e => { state.alertSound = e.target.checked; apply(); if (state.alertSound) beep(); });
+    $('oi-sign-mode').addEventListener('change', e => { setSign(e.target.value); apply(); });
     $('oi-zones-on').addEventListener('change', e => { state.zonesOn = e.target.checked; apply(); });
     $('oi-zone-px').addEventListener('input', e => { state.zonePx = Number(e.target.value); apply(); });
     $('oi-zone-op').addEventListener('input', e => { state.zoneOpacity = Number(e.target.value) / 100; apply(); });
@@ -613,6 +706,7 @@
       }
       state.expWarn = failed.length ? `${failed.length}/${list.length} expiry lỗi: ${failed.join(', ')}` : '';
       let quoteTs = Math.max(0, ...rows.map(x => x.quoteUpdatedAt || 0)); if (quoteTs && quoteTs < 1e12) quoteTs *= 1000;
+      const nasAtFetch = currentNasPrice(); if (nasAtFetch > 0) state.anchorRatio = nasAtFetch / price; // ratio is anchored per data refresh, NOT recomputed every tick
       state.spot = price; state.chain = rows; state.levels = calculate(rows, price, state.expiry);
       state.meta = { ...meta, quoteTs: quoteTs || null, sample, spotRaw: spot, expiries: list };
       state.quality = state.levels.quality; state.lastLoad = Date.now(); state.error = state.expWarn; state.version++;
@@ -638,9 +732,9 @@
     debug: () => {
       const L = state.levels || {}, r = state.ratio, out = {};
       for (const d of levelDefs()) if (d.type === 'line' && L[d.key] > 0) out[d.label] = { qqq: L[d.key], nas100: r ? L[d.key] * r : null, strength: L.strength && L.strength[d.key] };
-      return { build: BUILD, expiry: state.expiry, expiries: state.expiries, expiryMode: state.expiryMode, ratioMode: state.ratioMode, ratioSource: state.ratioSource, lockedRatio: state.lockedRatio, expiryList: state.expiryList, nyDate: state.nyDate, qqqSpot: state.spot, nasPrice: state.nasPrice, ratio: r, quality: L.quality, meta: state.meta, levels: out, warn: state.warn, error: state.error };
+      return { build: BUILD, expiry: state.expiry, expiries: state.expiries, expiryMode: state.expiryMode, ratioMode: state.ratioMode, ratioSource: state.ratioSource, lockedRatio: state.lockedRatio, expiryList: state.expiryList, nyDate: state.nyDate, qqqSpot: state.spot, nasPrice: state.nasPrice, ratio: r, quality: L.quality, meta: state.meta, levels: out, warn: state.warn, error: state.error, regime: regimeInfo(L, r, state.nasPrice), signMode: state.signMode, alertLog: state.alertLog.slice(-10) };
     },
     getState: () => ({ ...state, chain: undefined, lines: undefined, zoneHost: undefined, panel: undefined, series: undefined }),
-    _test: { validExpiries, selectExpiries, resolveRatio, nySession, nyMinutes, normalize, calculate, makeClusters, chooseExpiry, rootFor, exposureAt, bs, CFG, yearsToExpiry }
+    _test: { setSign, regimeInfo, alertItems, detectAlerts, state, validExpiries, selectExpiries, resolveRatio, nySession, nyMinutes, normalize, calculate, makeClusters, chooseExpiry, rootFor, exposureAt, bs, CFG, yearsToExpiry }
   };
 })();

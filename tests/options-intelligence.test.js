@@ -101,4 +101,23 @@ T('multi-expiry aggregation sums strikes across expiries and stays fast',()=>{
   assert(multi.expectedMove>0&&Math.abs(multi.expectedMove-one.expectedMove)<1e-4*one.expectedMove,'expected move uses nearest expiry');
   assert(ms<4000,'multi-expiry calc took '+ms+'ms');
 });
+T('sign toggle inverts net GEX and regime but not the gamma flip level',()=>{
+  const spot=660,rows=t.normalize(chain(spot)).map(x=>({...x,exp,T:t.yearsToExpiry(exp)}));
+  t.setSign('std');const a=t.calculate(rows,spot,exp);t.setSign('inv');const b=t.calculate(rows,spot,exp);t.setSign('std');
+  assert(a.perStrike.every((x,i)=>Math.abs(x.netGex+b.perStrike[i].netGex)<1e-6*(1+Math.abs(x.netGex))),'netGex inverted');
+  assert.strictEqual(a.gammaFlip,b.gammaFlip);
+  assert(a.netGexAtSpot!==0&&Math.sign(a.netGexAtSpot)===-Math.sign(b.netGexAtSpot),'regime inverted');
+  assert.strictEqual(t.regimeInfo(a,41,27000).pos,!t.regimeInfo(b,41,27000).pos);
+});
+T('alerts: cross fires once, near respects cooldown, weak levels never alert',()=>{
+  const items=[{key:'gammaFlip',label:'FLIP',price:27000,score:50,eligible:true},{key:'callWall',label:'W',price:27100,score:90,eligible:true},{key:'maxPain',label:'MP',price:26900,score:30,eligible:false}];
+  const memo={},pl={gammaFlip:27000,callWall:27100,maxPain:26900};
+  let r=t.detectAlerts(27010,26990,items,pl,memo,1000);
+  assert.deepStrictEqual(r.map(x=>[x.key,x.type,x.dir]),[['gammaFlip','cross','down']]);
+  assert.strictEqual(t.detectAlerts(26990,27010,items,pl,memo,1000+30e3).length,0,'cross cooldown + near cooldown after cross');
+  r=t.detectAlerts(27010,27011,items,pl,{},5000);assert(r.some(x=>x.key==='gammaFlip'&&x.type==='near'));
+  assert.strictEqual(t.detectAlerts(27300,27299,items,pl,{},1).length,0,'far from everything');
+  assert.strictEqual(t.detectAlerts(null,27000,items,pl,{},1).filter(x=>x.type==='cross').length,0,'no cross without previous price');
+  r=t.detectAlerts(26899,26901,items,pl,{},1);assert.strictEqual(r.filter(x=>x.key==='maxPain').length,0);
+});
 console.log('\n'+passed+' options-intelligence checks passed.');process.exit(process.exitCode||0);

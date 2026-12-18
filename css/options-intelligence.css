@@ -26,3 +26,12 @@
 #oi-overlay-groups .oi-range input[type=range]{width:100%;margin:0}
 #oi-overlay-groups select{width:100%;background:#0a1626;color:#bde8ff;border:1px solid rgba(103,184,255,.3);border-radius:4px;padding:3px 4px;font:10px "Space Grotesk",sans-serif}
 #oi-overlay-groups .oi-wide{grid-column:1/-1}
+#oi-overlay-groups{max-height:46vh;overflow:auto}
+.oi-regime{padding:4px 7px;border-radius:5px;font:700 10px "Space Grotesk",sans-serif;letter-spacing:.04em}
+.oi-regime[hidden]{display:none}
+.oi-regime.pos{background:rgba(66,214,164,.14);color:#6fe3b9;border:1px solid rgba(66,214,164,.35)}
+.oi-regime.neg{background:rgba(255,104,125,.14);color:#ff8fa0;border:1px solid rgba(255,104,125,.35)}
+#oi-overlay-groups .oi-note{color:#7f97ac;font-size:9px;line-height:1.35;white-space:normal}
+#oi-toasts{position:absolute;z-index:31;top:70px;left:64px;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:min(380px,60%)}
+.oi-toast{padding:7px 10px;border-radius:6px;background:rgba(5,12,23,.95);border:1px solid rgba(103,184,255,.4);color:#dbeafe;font:11px/1.35 "Space Grotesk",sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.oi-toast.cross{border-color:#f5c451;color:#ffe9a8}

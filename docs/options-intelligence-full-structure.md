@@ -59,8 +59,17 @@ Zones are translucent chart overlays; price levels are Lightweight Charts price 
 - Strength is a ranking of model-derived levels, not a probability of support/resistance.
 - Risk-free rate (4%) and dividend yield (0.45%) remain approximate model inputs.
 
-## Build OI-2026.12.18-r6
+## Build OI-2026.12.18-r7
 
 - **NAS/QQQ ratio lock:** QQQ trades 09:30-16:00 ET (Mon-Fri) while NAS100 trades ~24h. Modes: *Auto* (live in session, frozen at the last in-session ratio when closed), *Live*, *Locked* (button "Khoá tỷ lệ tại giá hiện tại"). The last in-session ratio is stored in `localStorage` (`oi-ratio-lock`, ignored if older than 6 days); if none exists the live ratio is used and the status line says so. US market holidays are not detected (treated as a normal weekday).
 - **Multi-expiry aggregation:** *Gần nhất*, *Hết tuần này* (through Friday), 7/14/30 days (max 12 expiries). Each contract uses its own time-to-expiry; walls, GEX, flips, Vanna/Charm, clusters, Max Pain and Volume are aggregated per strike across expiries. Expected Move and ATM IV always use the nearest expiry. If a non-primary expiry fails to load the rest still render and the status line reports it; if the primary fails the overlay shows an error.
 - Settings (expiry mode, ratio mode, box options) persist in `localStorage` (`oi-overlay-settings`).
+
+## Build OI-2026.12.18-r7
+
+- **Ratio anchoring (bug fix):** the NAS/QQQ ratio is fixed at each data refresh (NAS100 price at fetch time / QQQ spot). Previously it was recomputed on every NAS100 tick while QQQ spot only updates every 60s, so levels floated with price and could never be "crossed".
+- **Gamma regime badge:** shows POSITIVE/NEGATIVE GAMMA from model net gamma at spot, plus distance to the Gamma Flip. Labelled MODEL.
+- **Alerts:** toast (and optional beep) when price crosses the Gamma Flip or a level with Strength >= 70, or comes within 0.08% of one (cooldown 5 min near / 1 min cross). Detection is skipped on the tick where data refreshed (levels moved, not price).
+- **Sign convention toggle:** Call +/Put - (default) or inverted. Inverts net GEX, zones and regime; the Gamma Flip level itself is unchanged. A model-assumption note is shown in the menu.
+
+Note: the level history / touch-outcome tracking planned for r7 was dropped (not needed); any leftover `oi-history` entry in localStorage is deleted on load.
