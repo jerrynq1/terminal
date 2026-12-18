@@ -102,6 +102,22 @@ function drawingPointerUp(e){
 }
 function drawingTouchEat(e){if(lpk&&(e.type==="touchend"||e.type==="touchcancel")){if(e.touches.length===0){claim=false;lpk=false;}return;}if(!claim)return;e.stopImmediatePropagation();if(e.cancelable)e.preventDefault();if((e.type==="touchend"||e.type==="touchcancel")&&e.touches.length===0)claim=false;}
 function drawingHover(e){if(hid||drag||tool!=="cur")return;const[x,y]=rel(e),c=curAt(x,y),host=cv.parentElement;if(c)host.style.setProperty("--dwc",c);host.classList.toggle("dwh",!!c);}
+// Hover cursor in "cur" mode: resize cursor on a handle of the selected drawing, "move" over a drawing, null otherwise.
+function curAt(x,y){
+  const[w,h]=plot();if(x>w||y>h)return null;
+  if(sel&&!sel.lk){const q=hnd(sel).find(q=>Math.hypot(q[0]-x,q[1]-y)<9*tl);
+    if(q){if(sel.k==="rect"||sel.k==="ell"){if(q[2]===4||q[2]===5)return"ns-resize";if(q[2]===6||q[2]===7)return"ew-resize";}return"grab";}}
+  const i=pickIdx(x,y);if(i<0)return null;
+  return D[i].lk?"pointer":"move";
+}
+// Drag of rect/ellipse handles 2..7: corners 2,3 move one time + one price; 4/5 = top/bottom edge (price); 6/7 = left/right edge (time).
+function rdrag(s,drag,p){
+  const a=s.pts[0],b=s.pts[1],i=drag.i;
+  if(i===2){b.t=p.t;a.p=p.p;}
+  else if(i===3){a.t=p.t;b.p=p.p;}
+  else if(i===4||i===5){const hi=a.p>=b.p?a:b,lo=hi===a?b:a;(i===4?hi:lo).p=p.p;}
+  else if(i===6||i===7){const l=s2l(a.t)<=s2l(b.t)?a:b,r=l===a?b:a;(i===6?l:r).t=p.t;}
+}
 function drawingDoubleClick(e){if(hid||tool!=="cur")return;const[x,y]=rel(e),d=D[pickIdx(x,y)];if(d){e.stopPropagation();e.preventDefault();sel=d;ui();(d.k==="text"||d.k==="note")?openEdit(d):openDlg(d);}}
 function attachDrawingSurface(keyName,host){
   if(!host||host.dataset.qtDrawingEvents==="1")return;

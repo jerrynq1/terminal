@@ -6,15 +6,19 @@
   'use strict';
 
   const API = 'https://api.gexadecimal.dev';
-  const BUILD = 'OI-2026.12.18-r7';
+  const BUILD = 'OI-2026.12.18-r8';
   const CFG = {
-    symbol: 'QQQ', refreshMs: 60_000, expiriesRefreshMs: 300_000,
+    symbol: 'QQQ', expiriesRefreshMs: 300_000,
     riskFreeRate: 0.04, dividendYield: 0.0045,
     zonePercentile: 0.90, maxClusters: 2, maxZoneSteps: 5, zoneReach: 2.5, mergePct: 0.0006, weakBelow: 40,
     // Modelling assumption (NOT observed dealer inventory): sign applied to Call / Put exposure.
     sign: { call: 1, put: -1 },
     minCoverage: 0.5, minModelContracts: 10, staleAfterMs: 5 * 60_000,
     ratioMin: 25, ratioMax: 70, minZonePx: 8,
+    // spot = how often QQQ spot is re-read (flips / regime / ratio are recomputed from the cached chain);
+    // chain = how often the full option chain (IV, volume, quotes) is re-downloaded. OI itself only changes once per day.
+    profiles: { fast: { spot: 10e3, chain: 30e3 }, normal: { spot: 20e3, chain: 60e3 }, slow: { spot: 60e3, chain: 120e3 } },
+    spotRecalcPct: 0.0002,
     alert: { nearPct: 0.0008, strongScore: 70, nearCooldown: 5 * 60e3, crossCooldown: 60e3 }
   };
   const GROUPS = {
@@ -28,12 +32,12 @@
     enabled: true, expiry: null, expiryList: [], spot: null, chain: [], lines: [],
     lastLoad: 0, lastExpiryLoad: 0, busy: false, error: '', levels: null,
     quality: null, nyDate: '', groupEnabled: Object.fromEntries(Object.keys(GROUPS).map(k => [k, true])),
-    zoneHost: null, panel: null, closedFlag: false, detail: false, zonesOn: true, zonePx: 24, zoneOpacity: 1, expiryMode: 'nearest', expiries: [], ratioMode: 'auto', lockedRatio: null, lockedTs: 0, ratioSource: 'live', lockSavedAt: 0, pending: false, expWarn: '', anchorRatio: null, signMode: 'std', alertsOn: true, alertSound: false, prevNas: null, prevItems: null, prevVersion: -1, alertMemo: {}, alertLog: [], audio: null, series: null, lineSig: '', zoneSig: '', version: 0, meta: null, nasPrice: null, ratio: null, warn: ''
+    zoneHost: null, panel: null, closedFlag: false, detail: false, zonesOn: true, zonePx: 24, zoneOpacity: 1, expiryMode: 'nearest', expiries: [], ratioMode: 'auto', lockedRatio: null, lockedTs: 0, ratioSource: 'live', lockSavedAt: 0, pending: false, expWarn: '', refreshProfile: 'fast', backoff: 1, timer: null, lastSpot: 0, lastChain: 0, anchorRatio: null, signMode: 'std', alertsOn: true, alertSound: false, prevNas: null, prevItems: null, prevVersion: -1, alertMemo: {}, alertLog: [], audio: null, series: null, lineSig: '', zoneSig: '', version: 0, meta: null, nasPrice: null, ratio: null, warn: ''
   };
   const $ = id => document.getElementById(id);
   const SKEY = 'oi-overlay-settings';
-  const loadSettings = () => { try { const j = JSON.parse(localStorage.getItem(SKEY) || '{}'); if (typeof j.zonesOn === 'boolean') state.zonesOn = j.zonesOn; if (Number.isFinite(j.zonePx)) state.zonePx = clamp(j.zonePx, 0, 160); if (Number.isFinite(j.zoneOpacity)) state.zoneOpacity = clamp(j.zoneOpacity, .2, 1); if (typeof j.detail === 'boolean') state.detail = j.detail; if (['nearest','week','d7','d14','d30'].includes(j.expiryMode)) state.expiryMode = j.expiryMode; if (['auto','live','locked'].includes(j.ratioMode)) state.ratioMode = j.ratioMode; if (typeof j.alertsOn === 'boolean') state.alertsOn = j.alertsOn; if (typeof j.alertSound === 'boolean') state.alertSound = j.alertSound; if (j.signMode === 'inv') { state.signMode = 'inv'; CFG.sign = { call: -1, put: 1 }; } localStorage.removeItem('oi-history'); const r = JSON.parse(localStorage.getItem('oi-ratio-lock') || 'null'); if (r && r.ratio > 0 && r.ts) { state.lockedRatio = r.ratio; state.lockedTs = r.ts; } } catch (_) {} };
-  const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify({ zonesOn: state.zonesOn, zonePx: state.zonePx, zoneOpacity: state.zoneOpacity, detail: state.detail, expiryMode: state.expiryMode, ratioMode: state.ratioMode, alertsOn: state.alertsOn, alertSound: state.alertSound, signMode: state.signMode })); } catch (_) {} };
+  const loadSettings = () => { try { const j = JSON.parse(localStorage.getItem(SKEY) || '{}'); if (typeof j.zonesOn === 'boolean') state.zonesOn = j.zonesOn; if (Number.isFinite(j.zonePx)) state.zonePx = clamp(j.zonePx, 0, 160); if (Number.isFinite(j.zoneOpacity)) state.zoneOpacity = clamp(j.zoneOpacity, .2, 1); if (typeof j.detail === 'boolean') state.detail = j.detail; if (['nearest','week','d7','d14','d30'].includes(j.expiryMode)) state.expiryMode = j.expiryMode; if (['auto','live','locked'].includes(j.ratioMode)) state.ratioMode = j.ratioMode; if (CFG.profiles[j.refreshProfile]) state.refreshProfile = j.refreshProfile; if (typeof j.alertsOn === 'boolean') state.alertsOn = j.alertsOn; if (typeof j.alertSound === 'boolean') state.alertSound = j.alertSound; if (j.signMode === 'inv') { state.signMode = 'inv'; CFG.sign = { call: -1, put: 1 }; } localStorage.removeItem('oi-history'); const r = JSON.parse(localStorage.getItem('oi-ratio-lock') || 'null'); if (r && r.ratio > 0 && r.ts) { state.lockedRatio = r.ratio; state.lockedTs = r.ts; } } catch (_) {} };
+  const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify({ zonesOn: state.zonesOn, zonePx: state.zonePx, zoneOpacity: state.zoneOpacity, detail: state.detail, expiryMode: state.expiryMode, ratioMode: state.ratioMode, refreshProfile: state.refreshProfile, alertsOn: state.alertsOn, alertSound: state.alertSound, signMode: state.signMode })); } catch (_) {} };
   const num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
   const fmt = v => Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—';
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -614,6 +618,7 @@
     if (state.expiries.length > 1) parts.push(`${state.expiries.length} expiry`);
     if (q.gammaSource) parts.push(`γ ${q.gammaSource}`);
     if (age !== null) parts.push(`quote ${age}m`);
+    if (state.lastSpot) parts.push(`giá ${Math.max(0, Math.round((Date.now() - state.lastSpot) / 1000))}s`);
     if (state.error) parts.push(`⚠ ${state.error}`);
     if (state.warn) parts.push(`⚠ ${state.warn}`);
     info.textContent = parts.join(' · ');
@@ -632,6 +637,7 @@
       <div id="oi-overlay-groups" hidden>${Object.entries(GROUPS).map(([k, g]) => `<label><input type="checkbox" data-oi-group="${k}" checked><i style="--oi-group:${g.color}"></i>${g.label}</label>`).join('')}<label class="oi-detail"><input type="checkbox" id="oi-detail"><i style="--oi-group:#8aa4ba"></i>Chi tiết (level yếu, ±2σ, anomaly, cluster OI/Vol)</label>
         <label class="oi-detail"><input type="checkbox" id="oi-zones-on" checked><i style="--oi-group:#42d6a4"></i>Hiện box (zone)</label>
         <label class="oi-range"><span>Expiry gộp</span><select id="oi-expiry-mode"><option value="nearest">Gần nhất (0DTE)</option><option value="week">Hết tuần này</option><option value="d7">7 ngày</option><option value="d14">14 ngày</option><option value="d30">30 ngày</option></select></label>
+        <label class="oi-range"><span>Tần suất cập nhật</span><select id="oi-refresh-profile"><option value="fast">Nhanh (giá 10s · chain 30s)</option><option value="normal">Chuẩn (giá 20s · chain 60s)</option><option value="slow">Tiết kiệm (giá 60s · chain 120s)</option></select></label>
         <label class="oi-range"><span>Tỷ lệ NAS/QQQ</span><select id="oi-ratio-mode"><option value="auto">Auto (khoá khi QQQ đóng cửa)</option><option value="live">Live</option><option value="locked">Đã khoá</option></select></label>
         <button type="button" id="oi-lock-now" class="oi-wide">Khoá tỷ lệ tại giá hiện tại</button>
         <label class="oi-detail"><input type="checkbox" id="oi-alerts-on" checked><i style="--oi-group:#f5c451"></i>Cảnh báo khi giá cắt Gamma Flip / sát level mạnh</label>
@@ -660,12 +666,14 @@
       $('oi-op-val').textContent = Math.round(state.zoneOpacity * 100) + '%';
       $('oi-zone-px').disabled = $('oi-zone-op').disabled = !state.zonesOn;
       $('oi-alerts-on').checked = state.alertsOn; $('oi-alert-sound').checked = state.alertSound; $('oi-sign-mode').value = state.signMode;
+      $('oi-refresh-profile').value = state.refreshProfile;
       $('oi-expiry-mode').value = state.expiryMode; $('oi-ratio-mode').value = state.ratioMode;
     };
     loadSettings(); syncUi();
     const apply = () => { state.lineSig = ''; state.zoneSig = ''; syncUi(); saveSettings(); render(); };
     $('oi-detail').addEventListener('change', e => { state.detail = e.target.checked; apply(); });
     $('oi-expiry-mode').addEventListener('change', e => { state.expiryMode = e.target.value; apply(); refresh(false); });
+    $('oi-refresh-profile').addEventListener('change', e => { state.refreshProfile = e.target.value; state.backoff = 1; apply(); schedule(); });
     $('oi-ratio-mode').addEventListener('change', e => { state.ratioMode = e.target.value; apply(); });
     $('oi-lock-now').addEventListener('click', () => {
       const live = state.anchorRatio > 0 ? state.anchorRatio : null;
@@ -709,17 +717,44 @@
       const nasAtFetch = currentNasPrice(); if (nasAtFetch > 0) state.anchorRatio = nasAtFetch / price; // ratio is anchored per data refresh, NOT recomputed every tick
       state.spot = price; state.chain = rows; state.levels = calculate(rows, price, state.expiry);
       state.meta = { ...meta, quoteTs: quoteTs || null, sample, spotRaw: spot, expiries: list };
-      state.quality = state.levels.quality; state.lastLoad = Date.now(); state.error = state.expWarn; state.version++;
+      state.quality = state.levels.quality; state.lastLoad = state.lastChain = state.lastSpot = Date.now(); state.backoff = 1; state.error = state.expWarn; state.version++;
       hideLegacy(); render();
     } catch (e) {
-      state.error = e.message || String(e); updateStatus();
+      state.error = e.message || String(e); state.backoff = Math.min(4, state.backoff * 2); updateStatus();
       console.warn('[Options Intelligence]', e);
     } finally { state.busy = false; if (state.pending) { state.pending = false; refresh(false); } }
+  }
+  // Fast path: re-read only QQQ spot, re-anchor the NAS/QQQ ratio and recompute flips/regime from the cached chain.
+  async function refreshSpot() {
+    if (state.busy || !state.levels || !state.chain.length) return;
+    state.busy = true;
+    try {
+      const spot = await api(`/api/spot?symbol=${encodeURIComponent(CFG.symbol)}`);
+      const price = num(pick(spot, 'price', 'spot', 'last')) ?? num(pick(spot && spot.data, 'price', 'spot', 'last'));
+      if (!(price > 0)) throw new Error('Spot QQQ không hợp lệ.');
+      const prev = state.spot, nas = currentNasPrice();
+      state.lastSpot = Date.now(); state.backoff = 1; if (state.error === 'spot') state.error = '';
+      if (nas > 0) state.anchorRatio = nas / price;
+      state.spot = price;
+      if (!(prev > 0) || Math.abs(price - prev) / prev >= CFG.spotRecalcPct) { state.levels = calculate(state.chain, price, state.expiry); state.quality = state.levels.quality; }
+      state.version++; render();
+    } catch (e) {
+      state.backoff = Math.min(4, state.backoff * 2); console.warn('[Options Intelligence] spot', e);
+    } finally { state.busy = false; if (state.pending) { state.pending = false; refresh(false); } }
+  }
+  // Self-scheduling loop: full chain refresh when due, otherwise a cheap spot refresh. Backs off (x2, max x4) on errors.
+  function schedule() {
+    clearTimeout(state.timer);
+    const p = CFG.profiles[state.refreshProfile] || CFG.profiles.normal, k = state.backoff;
+    state.timer = setTimeout(async () => {
+      const due = Date.now() - state.lastChain >= p.chain * k || state.nyDate !== nyDate();
+      try { if (due) await refresh(state.nyDate !== nyDate()); else await refreshSpot(); } finally { schedule(); }
+    }, p.spot * k);
   }
   function boot() {
     console.info('[Options Intelligence] build', BUILD);
     mount(); hideLegacy(); refresh(true);
-    setInterval(() => { const changed = state.nyDate !== nyDate(); refresh(changed); }, CFG.refreshMs);
+    schedule();
     setInterval(() => { if (state.enabled || state.lines.length) render(); }, 400); // cheap: only rebuilds on signature change
     window.addEventListener('resize', () => { state.zoneSig = ''; render(); });
   }
@@ -732,7 +767,7 @@
     debug: () => {
       const L = state.levels || {}, r = state.ratio, out = {};
       for (const d of levelDefs()) if (d.type === 'line' && L[d.key] > 0) out[d.label] = { qqq: L[d.key], nas100: r ? L[d.key] * r : null, strength: L.strength && L.strength[d.key] };
-      return { build: BUILD, expiry: state.expiry, expiries: state.expiries, expiryMode: state.expiryMode, ratioMode: state.ratioMode, ratioSource: state.ratioSource, lockedRatio: state.lockedRatio, expiryList: state.expiryList, nyDate: state.nyDate, qqqSpot: state.spot, nasPrice: state.nasPrice, ratio: r, quality: L.quality, meta: state.meta, levels: out, warn: state.warn, error: state.error, regime: regimeInfo(L, r, state.nasPrice), signMode: state.signMode, alertLog: state.alertLog.slice(-10) };
+      return { build: BUILD, refreshProfile: state.refreshProfile, backoff: state.backoff, lastSpotAgeSec: state.lastSpot ? Math.round((Date.now() - state.lastSpot) / 1000) : null, expiry: state.expiry, expiries: state.expiries, expiryMode: state.expiryMode, ratioMode: state.ratioMode, ratioSource: state.ratioSource, lockedRatio: state.lockedRatio, expiryList: state.expiryList, nyDate: state.nyDate, qqqSpot: state.spot, nasPrice: state.nasPrice, ratio: r, quality: L.quality, meta: state.meta, levels: out, warn: state.warn, error: state.error, regime: regimeInfo(L, r, state.nasPrice), signMode: state.signMode, alertLog: state.alertLog.slice(-10) };
     },
     getState: () => ({ ...state, chain: undefined, lines: undefined, zoneHost: undefined, panel: undefined, series: undefined }),
     _test: { setSign, regimeInfo, alertItems, detectAlerts, state, validExpiries, selectExpiries, resolveRatio, nySession, nyMinutes, normalize, calculate, makeClusters, chooseExpiry, rootFor, exposureAt, bs, CFG, yearsToExpiry }

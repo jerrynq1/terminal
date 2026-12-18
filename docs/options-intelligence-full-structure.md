@@ -59,13 +59,13 @@ Zones are translucent chart overlays; price levels are Lightweight Charts price 
 - Strength is a ranking of model-derived levels, not a probability of support/resistance.
 - Risk-free rate (4%) and dividend yield (0.45%) remain approximate model inputs.
 
-## Build OI-2026.12.18-r7
+## Build OI-2026.12.18-r8
 
 - **NAS/QQQ ratio lock:** QQQ trades 09:30-16:00 ET (Mon-Fri) while NAS100 trades ~24h. Modes: *Auto* (live in session, frozen at the last in-session ratio when closed), *Live*, *Locked* (button "Khoá tỷ lệ tại giá hiện tại"). The last in-session ratio is stored in `localStorage` (`oi-ratio-lock`, ignored if older than 6 days); if none exists the live ratio is used and the status line says so. US market holidays are not detected (treated as a normal weekday).
 - **Multi-expiry aggregation:** *Gần nhất*, *Hết tuần này* (through Friday), 7/14/30 days (max 12 expiries). Each contract uses its own time-to-expiry; walls, GEX, flips, Vanna/Charm, clusters, Max Pain and Volume are aggregated per strike across expiries. Expected Move and ATM IV always use the nearest expiry. If a non-primary expiry fails to load the rest still render and the status line reports it; if the primary fails the overlay shows an error.
 - Settings (expiry mode, ratio mode, box options) persist in `localStorage` (`oi-overlay-settings`).
 
-## Build OI-2026.12.18-r7
+## Build OI-2026.12.18-r8
 
 - **Ratio anchoring (bug fix):** the NAS/QQQ ratio is fixed at each data refresh (NAS100 price at fetch time / QQQ spot). Previously it was recomputed on every NAS100 tick while QQQ spot only updates every 60s, so levels floated with price and could never be "crossed".
 - **Gamma regime badge:** shows POSITIVE/NEGATIVE GAMMA from model net gamma at spot, plus distance to the Gamma Flip. Labelled MODEL.
@@ -73,3 +73,9 @@ Zones are translucent chart overlays; price levels are Lightweight Charts price 
 - **Sign convention toggle:** Call +/Put - (default) or inverted. Inverts net GEX, zones and regime; the Gamma Flip level itself is unchanged. A model-assumption note is shown in the menu.
 
 Note: the level history / touch-outcome tracking planned for r7 was dropped (not needed); any leftover `oi-history` entry in localStorage is deleted on load.
+
+## Build OI-2026.12.18-r8
+
+- **OI is a once-a-day figure** (published by the clearing house after the close, available before the NY open). Walls built from OI (Call/Put OI Wall, Max Pain, OI clusters) therefore do not move intraday. What does update live: Gamma/Delta/Vanna/Charm flips, the gamma-regime badge and NAS/QQQ ratio (re-read from QQQ spot), plus IV, volume walls, Vol/OI anomalies and Expected Move (from the chain).
+- **Two-speed refresh** (menu "Tần suất cập nhật", default *Nhanh*): QQQ spot every 10s (flips/regime recomputed from the cached chain when spot moved >= 0.02%), full chain every 30s. Profiles: Chuẩn 20s/60s, Tiết kiệm 60s/120s. On API errors the interval doubles (max x4) and resets on success. The status line shows the age of the last spot read ("giá Ns").
+- **Drawing fixes (pre-existing bugs):** `curAt()` (hover cursor) and `rdrag()` (resizing rectangle/ellipse handles 2-7) were called but never defined, throwing a ReferenceError on every pointer move / handle drag. Both are now defined in `js/drawings-interact.js`; tests in `tests/drawings-hover.test.js`.
