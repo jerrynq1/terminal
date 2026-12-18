@@ -9,8 +9,8 @@ const sandbox={console,Date,Math,JSON,Map,Set,Promise,Number,String,Array,Object
   C:{sym:'NQ'},m1:[],FPM:new Map(),FPV:0,FPLV:0,status(){},u2s:s=>s,s2u:s=>s,SUB:()=>false};
 vm.createContext(sandbox);vm.runInContext(source,sandbox);
 vm.runInContext(`qtQuote({quote:{bid:20000.00,ask:20000.25}});qtTrade({tradeTime:'2026-12-18T10:00:01.000Z',symbol:{name:'NQ'},trade:{price:20000.25,size:3,aggressor:'Buy',tradeId:'t1'}});`,sandbox);
-assert.equal(vm.runInContext("CT.bid",sandbox),2000000000);
-assert.equal(vm.runInContext("CT.ask",sandbox),2000025000);
+assert.equal(vm.runInContext("QTS.bid",sandbox),2000000000);
+assert.equal(vm.runInContext("QTS.ask",sandbox),2000025000);
 assert.equal(sandbox.m1.length,1);
 assert.equal(sandbox.m1[0][1],20000.25);
 assert.equal(sandbox.m1[0][5],3);

@@ -66,27 +66,26 @@ function domSnap(Q,step,u,mid,range){
 }
 
 /* ===== kết nối: đăng ký / huỷ đăng ký kênh depth ===== */
-function domFeed(p){                       // ctMsg gọi khi có DepthEvent (2155)
-  if(!CT.sym||+p.symbolId!==CT.sym.id||DOM.sub!==CT.sym.id)return;
+function domFeed(p){                       // qtMsg gọi khi có DepthEvent (2155)
+  if(!QTS.sym||+p.symbolId!==QTS.sym.id||DOM.sub!==QTS.sym.id)return;
   domApply(DOM.S,p,Date.now());DOM.dirty=true;DOM.msgAt=Date.now();DOM.err="";
 }
 function domReset(){DOM.H=[];DOM.hc=null;DOM.hk="";DOM.S={q:new Map(),ch:[],seen:false};DOM.lvK="";DOM.lv=null;DOM.vpK="";DOM.vp=null;DOM.v++}
 async function domUnsub(){
-  const id=DOM.sub,ep=DOM.epoch;DOM.sub=0;domReset();
-  if(id&&ep===CT.epoch&&CT.ready)try{await ctSend(2158,{ctidTraderAccountId:CT.acc,symbolId:[id]},8000)}catch{}
+  DOM.sub=0;domReset(); // L1 feed has no depth subscription to cancel.
 }
 async function domSync(){DOM.err='DOM/L2 is unavailable: this terminal receives Quantower L1 only (Best Bid/Ask + trades).';DOM.v++;}
 
 function domStep(Q){
   const tick=Math.pow(10,-PDIG());let s=+Q.step;
-  if(!(s>0)){const sp=CT.ask>0&&CT.bid>0?(CT.ask-CT.bid)/1e5:0;s=domNice(Math.max(tick,sp/2))}
+  if(!(s>0)){const sp=QTS.ask>0&&QTS.bid>0?(QTS.ask-QTS.bid)/1e5:0;s=domNice(Math.max(tick,sp/2))}
   return Math.max(1,Math.round(Math.max(s,tick)*1e5));
 }
 const domFm=v=>v>=1e4?(v/1e3).toFixed(1)+"K":v>=100?String(Math.round(v)):v>=10?v.toFixed(1):v>=1?v.toFixed(2):v.toFixed(3);
 const domRgba=(h,a)=>"rgba("+fpRgb(h)+","+a+")";
 const domMono="Consolas,ui-monospace,Menlo,monospace";
 function domData(Q){      // mức giá + ngưỡng mạnh, lưu theo phiên bản dữ liệu để không tính lại mỗi khung hình
-  const step=domStep(Q),u=domUnit(Q),key=[DOM.v,step,u,Q.sk,Q.smin,CT.sym&&CT.sym.id].join("|");
+  const step=domStep(Q),u=domUnit(Q),key=[DOM.v,step,u,Q.sk,Q.smin,QTS.sym&&QTS.sym.id].join("|");
   if(DOM.lvK!==key){DOM.lv=domBuild(DOM.S.q,step,u,Date.now());DOM.thr=Q.strong?domThr(DOM.lv.arr,+Q.sk||2,+Q.smin||0):Infinity;DOM.lvK=key}
   return{step,u,lv:DOM.lv,thr:DOM.thr};
 }
@@ -118,7 +117,7 @@ function domPaint(a){
   if(cv.width!==Math.round(r.width*dp)||cv.height!==Math.round(r.height*dp)){cv.width=Math.round(r.width*dp);cv.height=Math.round(r.height*dp)}
   const g=cv.getContext("2d");g.setTransform(dp,0,0,dp,0,0);g.clearRect(0,0,r.width,r.height);
   const W=r.width,H=r.height,tx=COL().tx,cB=cres(a,0),cA=cres(a,1),cS=cres(a,2),cP=cres(a,3),cV=cres(a,4);
-  const {step,u,lv,thr}=domData(Q),sym=CT.sym?CT.sym.name:C.sym,d=PDIG();
+  const {step,u,lv,thr}=domData(Q),sym=QTS.sym?QTS.sym.name:C.sym,d=PDIG();
   DOMUI.t.textContent=sym+" · "+(step/1e5).toFixed(Math.max(d,2))+" · "+domUnitName(Q);
   const tot=lv.sb+lv.sa,imb=tot>0?Math.round((lv.sb-lv.sa)/tot*100):0;
   DOMUI.s.textContent=lv.nb+"B/"+lv.na+"A lệnh · Σ "+domFm(lv.sb)+" / "+domFm(lv.sa)+" · "+(imb>0?"+":"")+imb+"%";
@@ -127,8 +126,8 @@ function domPaint(a){
     const msg=DOM.err||(DOM.sub?"Đang chờ dữ liệu depth từ Quantower L1…":"Chưa đăng ký depth");
     const words=msg.match(/.{1,26}(\s|$)/g)||[msg];words.forEach((w,i)=>g.fillText(w.trim(),W/2,H/2-8+i*16));g.globalAlpha=1;return;
   }
-  const rh=Math.max(12,Math.round(+Q.rh||18)),N=Math.max(5,Math.floor(H/rh)),mid=CT.bid>0&&CT.ask>0?(CT.bid+CT.ask)/2:(lv.arr[0].p+lv.arr[lv.arr.length-1].p)/2;
-  const bidB=Math.floor((CT.bid||mid)/step)*step,askB=Math.floor((CT.ask||mid)/step)*step,top=Math.floor(mid/step)*step+(Math.floor(N/2)+DOM.off)*step;
+  const rh=Math.max(12,Math.round(+Q.rh||18)),N=Math.max(5,Math.floor(H/rh)),mid=QTS.bid>0&&QTS.ask>0?(QTS.bid+QTS.ask)/2:(lv.arr[0].p+lv.arr[lv.arr.length-1].p)/2;
+  const bidB=Math.floor((QTS.bid||mid)/step)*step,askB=Math.floor((QTS.ask||mid)/step)*step,top=Math.floor(mid/step)*step+(Math.floor(N/2)+DOM.off)*step;
   const vp=Q.vp?domVP(step,Q):null,fl=Q.flow?domFlow(DOM.S,step,u,Date.now(),1200):null,now=Date.now();
   const wB=Q.vp?.27:.31,wP=Q.vp?.3:.34,wA=Q.vp?.27:.35,xB=0,xP=W*wB,xA=xP+W*wP,xV=xA+W*wA,cw=W*wB,aw=W*wA,vw=W-xV;
   let mxs=0;for(let i=0;i<N;i++){const L=lv.map.get(top-i*step);if(L)mxs=Math.max(mxs,L.bid,L.ask)}
@@ -230,7 +229,7 @@ function domTick(){
   if(a.p.hm&&DOM.S.q.size&&n-DOM.hAt>=1000){
     DOM.hAt=n;const Q=Object.assign(pdef(IND.dom),a.p),step=domStep(Q);
     if(step!==DOM.hStep){DOM.H=[];DOM.hStep=step;DOM.hk=""}
-    const mid=CT.bid>0&&CT.ask>0?(CT.bid+CT.ask)/2:0;
+    const mid=QTS.bid>0&&QTS.ask>0?(QTS.bid+QTS.ask)/2:0;
     if(mid){DOM.H.push({t:u2s(Math.floor(n/1000)),e:domSnap(DOM.S.q,step,domUnit(Q),mid,Math.max(10,Math.round(+Q.hmr)||120))});
       const cap=Math.max(60,Math.round((+Q.hmm||30)*60));if(DOM.H.length>cap)DOM.H.splice(0,DOM.H.length-cap)}
   }

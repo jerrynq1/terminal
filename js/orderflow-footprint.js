@@ -15,8 +15,8 @@ const fpRgb=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||"");const n=m?parseInt(m[1]
 const fpFm=v=>{const a=Math.abs(v);return(v<0?"-":"")+(a>=1e4?(a/1e3).toFixed(1)+"K":Math.round(a))};
 const btGap=()=>{const b=btOn();return b?Math.max(50,Math.min(5000,Math.round(+b.p.gap)||300)):300};   // khoảng nghỉ tối đa (ms) giữa 2 tick của 1 chuỗi Big Trade
 async function fpSync(){
-  const a=fpOn()||btOn()||stOn()||haOn()||domVpOn()||tpoOn();if(!a||SUB()||!ctReady())return;
-  if(fpSym!==C.sym||fpEpoch!==CT.epoch){fpSym='NQ';fpEpoch=CT.epoch;fpGap=btGap();BTG.gap=fpGap;fpLast=Date.now();fpStart=m1.length?Math.floor(s2u(m1[0][0])):0;FPH++;fpCov=null;}
+  const a=fpOn()||btOn()||stOn()||haOn()||domVpOn()||tpoOn();if(!a||SUB()||!qtReady())return;
+  if(fpSym!==C.sym||fpEpoch!==QTS.epoch){fpSym='NQ';fpEpoch=QTS.epoch;fpGap=btGap();BTG.gap=fpGap;fpLast=Date.now();fpStart=m1.length?Math.floor(s2u(m1[0][0])):0;FPH++;fpCov=null;}
   /* Quantower L1 supplies live exchange trade prints, not historical tick pages. FPM/BTE are populated in quantower-feed.js. */
 }
 /* Tick nặng hơn nến nhiều, nên có trần an toàn: không tải quá FP_MAXD ngày gần nhất dù kéo chart xa tới đâu. */

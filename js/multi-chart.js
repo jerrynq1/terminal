@@ -32,7 +32,7 @@
     crosshair: { mode: 0, vertLine: { color: "rgba(57,221,255,.55)", width: 1, style: 2 }, horzLine: { color: "rgba(57,221,255,.42)", width: 1, style: 2 } },
     autoSize: true
   });
-  function currentSymbolName(id) { return (CT.symbols || []).find(s => +s.symbolId === +id)?.symbolName || ""; }
+  function currentSymbolName(id) { return +id===1 ? "NQ" : ""; }
   function formatStatus(p, message) { const node = p?.head?.querySelector(".qt-secondary-status"); if (node) node.textContent = message; }
   function panelControlsHtml(i) {
     const tf = configs[i].tf || 900;
@@ -47,49 +47,15 @@
       </select><span class="qt-secondary-status">Waiting for Quantower L1</span>
     </div><div class="qt-secondary-chart is-loading" data-message="Connect Quantower L1 in Settings to load this chart"></div><div class="qt-secondary-panes"></div>`;
   }
-  function populateSymbolSelect(p, preferred) {
-    const select = p.head.querySelector("[data-qt-symbol]");
-    if (!select) return;
-    const list = Array.isArray(CT.symbols) ? CT.symbols : [];
-    if (!CT.ready || !list.length) {
-      select.innerHTML = `<option value="">Quantower L1 offline</option>`;
-      select.disabled = true;
-      return;
-    }
-    const options = list.filter(s => s.enabled !== false).slice().sort((a,b) => String(a.symbolName).localeCompare(String(b.symbolName)));
-    const reserved = new Set([...panels.values()].filter(q => q !== p).map(q => q.cfg.symbol).filter(Boolean));
-    const alternate = options.find(s => +s.symbolId !== +(CT.sym?.id || 0) && !reserved.has(String(s.symbolName))) || options.find(s => +s.symbolId !== +(CT.sym?.id || 0));
-    const candidate = preferred || p.cfg.symbol || alternate?.symbolName || CT.sym?.name || C.sym;
-    const has = options.some(s => s.symbolName === candidate);
-    select.innerHTML = options.map(s => `<option value="${esc(s.symbolName)}">${esc(s.symbolName)}</option>`).join("");
-    const chosen = has ? candidate : (options.find(s => +s.symbolId !== +(CT.sym?.id || 0))?.symbolName || CT.sym?.name || options[0]?.symbolName || "");
-    select.value = chosen;
-    select.disabled = false;
-    p.cfg.symbol = chosen;
+  function populateSymbolSelect(p) {
+    const select=p.head.querySelector("[data-qt-symbol]");if(!select)return;
+    select.innerHTML='<option value="NQ">NQ · CME</option>';select.value='NQ';select.disabled=true;p.cfg.symbol='NQ';
   }
-  function symbolRecord(name) { return (CT.symbols || []).find(s => String(s.symbolName) === String(name)); }
-  async function subscribeSymbol(symbolId) {
-    if (+symbolId === +(CT.sym?.id || 0) || CT.subs.has(+symbolId)) return;
-    await ctSend(2127, { ctidTraderAccountId: CT.acc, symbolId: [+symbolId], subscribeToSpotTimestamp: true }).catch(e => { if (!/ALREADY/i.test(e.message)) throw e; });
-    await ctSend(2135, { ctidTraderAccountId: CT.acc, symbolId: +symbolId, period: 1 }).catch(() => {});
-    CT.subs.add(+symbolId);
-  }
-  async function getBarsForSymbol(symbolId, lo, hi, depth = 0) {
-    if (depth > 9) return [];
-    const r = await ctHist(2137, {
-      ctidTraderAccountId: CT.acc, symbolId: +symbolId, period: 1,
-      fromTimestamp: lo * 1000, toTimestamp: hi * 1000
-    }, "bar");
-    const bars = (r.trendbar || []).map(tbToBar).filter(x => x.u >= lo && x.u < hi).sort((a,b) => a.u - b.u).map(x => x.b);
-    if (r.hasMore && hi - lo > 120) {
-      const mid = Math.floor(((lo + hi) / 2) / 60) * 60;
-      const [left, right] = await Promise.all([
-        getBarsForSymbol(symbolId, lo, mid, depth + 1),
-        getBarsForSymbol(symbolId, mid, hi, depth + 1)
-      ]);
-      return left.concat(right);
-    }
-    return bars;
+  function symbolRecord(name) { return String(name).toUpperCase()==='NQ' ? QTS.symbols[0] : null; }
+  async function subscribeSymbol(){return;}
+  async function getBarsForSymbol(symbolId,lo,hi){
+    if(+symbolId!==1)return [];
+    return (typeof m1!=='undefined'?m1:[]).filter(b=>{const t=typeof s2u==='function'?s2u(b[0]):b[0];return t>=lo&&t<hi}).map(b=>b.slice());
   }
   function aggregateBars(raw, tf) {
     // Build one output candle per target bucket. Do not compare every M1 row
@@ -131,8 +97,8 @@
   }
   async function loadPanel(p, reason = "") {
     if (!p || !p.chart) return;
-    if (!CT.ready || !CT.acc) { p.chartEl.classList.add("is-loading"); p.chartEl.dataset.message = "Connect Quantower L1 in Settings to load this chart"; formatStatus(p, "Not connected"); return; }
-    const name = p.cfg.symbol || currentSymbolName(p.symbolId) || CT.sym?.name || C.sym;
+    if (!QTS.ready || !QTS.acc) { p.chartEl.classList.add("is-loading"); p.chartEl.dataset.message = "Connect Quantower L1 in Settings to load this chart"; formatStatus(p, "Not connected"); return; }
+    const name = p.cfg.symbol || currentSymbolName(p.symbolId) || QTS.sym?.name || C.sym;
     const record = symbolRecord(name);
     if (!record) { p.chartEl.classList.add("is-loading"); p.chartEl.dataset.message = `Symbol ${name} is not available on this broker`; formatStatus(p, "Symbol unavailable"); return; }
     const token = (p.loadToken || 0) + 1; p.loadToken = token; p.loaded=false;
@@ -145,7 +111,7 @@
         // Sub-minute panels need tick history, not M1 bars. Load a recent
         // rolling window and aggregate bid ticks into 1-second base candles.
         const hiMs=Date.now(), loMs=hiMs-30*60*1000;
-        const ticks=await ctTicks(1,loMs,hiMs,p.symbolId);
+        const ticks=await qtTicks(1,loMs,hiMs,p.symbolId);
         if (p.loadToken !== token) return;
         p.secBars=buildPanelSecondBars(ticks); tickCount=ticks.length; p.m1=[];
       } else {
@@ -154,10 +120,7 @@
         if (p.loadToken !== token) return;
         p.m1=bars; p.secBars=[];
       }
-      try {
-        const meta = await ctSend(2116, { ctidTraderAccountId: CT.acc, symbolId: [p.symbolId] }, 12000);
-        p.digits = +(meta.symbol?.[0]?.digits || record.digits || 5);
-      } catch { p.digits = +(record.digits || 5); }
+      p.digits = 2;
       p.series.applyOptions({ priceFormat: { type:"price", precision:p.digits, minMove:Math.pow(10,-p.digits) } });
       applyPanelData(p, true);
       if (state.active === p.key) window.dispatchEvent(new CustomEvent("qt:chartdatachange", { detail:{ key:p.key, refresh:true } }));
@@ -191,7 +154,7 @@
     cell.addEventListener("pointerdown", () => setActiveChart(p.key));
     cell.addEventListener("click", () => setActiveChart(p.key));
     panesEl.addEventListener("pointerdown", () => setActiveChart(p.key));
-    sym.addEventListener("change", () => { setActiveChart(p.key); p.cfg.symbol = sym.value; loadPanel(p, "symbol"); persist(); });
+    sym.addEventListener("change", () => { sym.value="NQ"; p.cfg.symbol="NQ"; });
     tf.addEventListener("change", () => { setActiveChart(p.key); p.cfg.tf = +tf.value || 900; tf.title = `Timeframe: ${tfName(p.cfg.tf)} (${p.cfg.tf}s)`; tf.setAttribute("aria-label", `Timeframe chart ${i + 2}: ${tfName(p.cfg.tf)}`); loadPanel(p, "interval"); persist(); });
     ch.subscribeCrosshairMove(param => syncCrosshairFrom(p, param));
     ch.timeScale().subscribeVisibleTimeRangeChange(range => syncTimeFrom(p, range));
@@ -287,8 +250,8 @@
     } catch { applyPanelData(p, false); }
   }
   function routeSpot(msg) {
-    if (!msg || !msg.symbolId || !CT.sym) return false;
-    const isPrimarySymbol = +msg.symbolId === +CT.sym.id;
+    if (!msg || !msg.symbolId || !QTS.sym) return false;
+    const isPrimarySymbol = +msg.symbolId === +QTS.sym.id;
     let used = false;
     for (const p of panels.values()) {
       if (+p.symbolId !== +msg.symbolId) continue;
@@ -352,14 +315,14 @@
   }
 
   function populateAllSymbols() {
-    if (!CT.ready) return;
+    if (!QTS.ready) return;
     panels.forEach(p => {
       const old = p.cfg.symbol;
       populateSymbolSelect(p, old || undefined);
       const select = p.head.querySelector("[data-qt-symbol]");
       if (select && select.value !== old && old) p.cfg.symbol = select.value;
       const record = symbolRecord(p.cfg.symbol);
-      const needsSubscription = !!record && !CT.subs.has(+record.symbolId);
+      const needsSubscription = !!record && !QTS.subs.has(+record.symbolId);
       if (p.chart && (!p.loaded || old !== p.cfg.symbol || needsSubscription)) loadPanel(p, "symbols-list");
     });
   }
@@ -381,7 +344,7 @@
     window.dispatchEvent(new CustomEvent("qt:activechartchange", { detail: { previous, key, context: getActiveContext() } }));
   }
   function getChartContext(key="main") {
-    if (key === "main") return { key:"main", main:true, chart, series:cs, volume:vs, agg, m1, tf:C.tf, symbol:C.sym, panesEl:$m("panes"), PN, chartSettings:null, bid:CT.bid>0?CT.bid/1e5:0, ask:CT.ask>0?CT.ask/1e5:0 };
+    if (key === "main") return { key:"main", main:true, chart, series:cs, volume:vs, agg, m1, tf:C.tf, symbol:C.sym, panesEl:$m("panes"), PN, chartSettings:null, bid:QTS.bid>0?QTS.bid/1e5:0, ask:QTS.ask>0?QTS.ask/1e5:0 };
     const p = panels.get(Number(String(key).split("-")[1]));
     return p ? { ...p, main:false } : null;
   }
@@ -450,6 +413,7 @@
   document.addEventListener("keydown", e => { if(e.key==="Escape")hidePopover(); });
   window.addEventListener("resize", () => { const p=$m("qtLayoutPopover"); if(p&&!p.hidden)positionPopover(); });
   window.addEventListener("Quantower L1:symbols", populateAllSymbols);
+  window.addEventListener("quantower:trade",()=>{const b=QTS.liveBar;if(b)panels.forEach(p=>updatePanelLive(p,b));});
   window.addEventListener("qt:timeframeschange", refreshPanelTimeframes);
   // Main chart events call these hooks when symbol or timeframe changes.
   window.qtMultiChartPrimarySymbolChange = syncPrimarySymbol;

@@ -1,42 +1,26 @@
-# QUANT TERMINAL // CYBER · Quantower L1 v1.5
+# QUANT TERMINAL // CYBER · Quantower L1 · NQ only
 
-## Chạy bằng Visual Studio Code
+## Chạy local
+1. Giải nén ZIP và mở thư mục trong VS Code.
+2. Dùng Live Server hoặc `python -m http.server 8000`.
+3. Mở Terminal trên **cùng máy Windows** đang chạy Quantower Local Bridge. Ưu tiên `http://127.0.0.1:5500` hoặc `http://127.0.0.1:8000`.
+4. Giữ Local Bridge chạy tại `127.0.0.1:8788` (WebSocket `/ws`) và `127.0.0.1:8789` (TCP).
 
-1. Giải nén ZIP và mở thư mục `Quant-Terminal-Quantower L1` trong VS Code.
-2. Cài extension **Live Server**.
-3. Mở `index.html` → **Open with Live Server**.
-4. Cần Internet để tải Lightweight Charts, Three.js và font từ CDN.
+## Kết nối market data
+- Settings → **Kết nối Quantower**.
+- Endpoint cố định: `ws://127.0.0.1:8788/ws`.
+- Chỉ hỗ trợ symbol `NQ` từ Quantower L1 / Rithmic. Không cần API key, account hay credentials.
+- Chart OHLCV được dựng từ Last Trades live; Best Bid/Ask cập nhật từ quote. Footprint Buy/Sell chỉ cộng khi aggressor side được feed cung cấp rõ ràng. Unknown side không bị đoán thành Buy/Sell.
 
-Có thể dùng server tĩnh khác, ví dụ `python -m http.server 8000`.
+## Giới hạn dữ liệu
+- Feed hiện tại là L1 live, không có historical backfill qua WebSocket. Chart bắt đầu dựng nến từ lúc Terminal kết nối và nhận trade đầu tiên.
+- Local Bridge có lưu NDJSON, nhưng bản frontend này chưa replay NDJSON tự động thành chart history.
+- Không có L2/MBO/queue position; DOM depth không khả dụng.
+- NQ-only không thể tạo dữ liệu cross-symbol cho SSMT/pair hoặc các phân tích yêu cầu symbol thứ hai.
+- Market Statistics chỉ có thể phân tích phần dữ liệu M1 đã thu thập trong phiên trình duyệt/cache; không được coi là lịch sử đầy đủ nếu chưa có backfill.
 
-## Kết nối Quantower L1
-
-Mở **Settings** trên topbar, nhập Client ID, Client Secret, Access Token; Account ID có thể để trống. Chọn Auto / Live / Demo rồi bấm **Lưu & kết nối**. Sau khi kết nối, Symbol Picker dùng danh sách symbol broker trả về từ Quantower L1.
-
-**Bảo mật:** Client Secret và Access Token được lưu trong Local Storage của trình duyệt. Chỉ sử dụng trên máy cá nhân đáng tin cậy; không deploy bản chứa credentials lên hosting công khai hoặc chia sẻ máy/trình duyệt không tin cậy.
-
-## Sử dụng chart
-
-- Chọn Symbol và Timeframe trên topbar.
-- Dùng **Layout** để chuyển giữa 1, 2 dọc, 2 ngang, 3 chart hoặc 4 chart.
-- Chọn chart cần thao tác trước khi mở **Indicators** hoặc **Màu nến**. Indicator, chart style và hình vẽ được lưu riêng cho từng chart.
-- Timeframe tùy chọn tạo từ nút **+** trên topbar được chia sẻ cho các menu timeframe của mọi chart đang mở.
-- Drawing tools ở cạnh trái hoạt động trên chart đang chọn; hình vẽ được lưu riêng theo chart và symbol.
-- Wyckoff/VSA không tự bật từ trạng thái cũ: bản này chạy lại migration trạng thái VSA cũ; cần bật thủ công trong **Indicators → Order flow → VSA Wyckoff Volume**.
-- **Settings** chứa cấu hình kết nối Quantower L1.
-
-## Kiểm thử source
-
-Chạy toàn bộ test bằng:
-
+## Kiểm thử
 ```bash
 bash tests/run-all.sh
-```
-
-Kiểm tra cú pháp JavaScript bằng:
-
-```bash
 find js server worker tests -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
 ```
-
-- Chart phụ hỗ trợ khung tùy chỉnh dưới M1 bằng lịch sử tick Bid Quantower L1 (mặc định tải 30 phút gần nhất, sau đó nhận tick live); mỗi chart giữ timeframe và dữ liệu riêng.

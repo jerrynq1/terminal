@@ -27,11 +27,11 @@ function makeRuntime({ tf = 60, connected = false } = {}) {
   const sandbox = {
     console, Date, Math, Intl, JSON, Map, Set, Array, Number, String, Object, RegExp, Promise,
     IND: {}, ACT: [], C: { tf, sym: 'NAS100' }, agg, m1,
-    CT: { ready: connected, acc: connected ? 1 : null, symbols: connected ? [symbol] : [], sym: { digits: 2 } },
+    QTS: { ready: connected, acc: connected ? 1 : null, symbols: connected ? [symbol] : [], sym: { digits: 2 } },
     PDIG: () => 2, s2u: x => x, u2s: x => x,
     bucket: (st, sec) => Math.floor(st / sec) * sec,
-    ctFind: name => name === 'ES' || name === 'US500' ? symbol : null,
-    ctHist: async (_type, payload) => {
+    qtFind: name => name === 'ES' || name === 'US500' ? symbol : null,
+    qtHist: async (_type, payload) => {
       const from = Math.floor(payload.fromTimestamp / 1000);
       const to = Math.floor(payload.toTimestamp / 1000);
       const trendbar = [];
@@ -90,13 +90,13 @@ test('renders all five indicators without runtime exceptions when Quantower L1 i
   const { sandbox, errors } = makeRuntime();
   sandbox.drawMarketModelIndicators(1200, 650);
   assert.deepEqual(errors, []);
-  assert.match(sandbox.marketModelIndicatorsStatus().pair.error, /Quantower L1/);
+  assert.match(sandbox.marketModelIndicatorsStatus().pair.error, /NQ-only L1/);
 });
 
 test('shows SSMT broker connection status rather than substituting another symbol', () => {
   const { sandbox, labels } = makeRuntime();
   sandbox.drawMarketModelIndicators(1200, 650);
-  assert.ok(labels.some(x => x.includes('SSMT+: SSMT cần kết nối Quantower L1')));
+  assert.ok(labels.some(x => x.includes('SSMT+ requires a second instrument')));
 });
 
 test('PO3 enforces both the configured limit and half-PO3-timeframe rule', () => {
@@ -114,15 +114,15 @@ test('turning all five indicators off prevents pair-feed requests and overlay er
   assert.equal(sandbox.marketModelIndicatorsStatus().pair.loading, false);
 });
 
-test('SSMT refreshes its cached calculation after the Quantower L1 pair feed arrives', async () => {
+test('SSMT does not request a second symbol in the NQ-only Quantower L1 configuration', async () => {
   const { sandbox, errors } = makeRuntime({ connected: true });
   sandbox.drawMarketModelIndicators(1200, 650);
-  await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
   sandbox.drawMarketModelIndicators(1200, 650);
   assert.deepEqual(errors, []);
   const status = sandbox.marketModelIndicatorsStatus().pair;
-  assert.equal(status.symbol, 'US500');
-  assert.ok(status.bars > 0);
+  assert.equal(status.symbol, '');
+  assert.equal(status.bars, 0);
+  assert.match(status.error, /second instrument/);
   assert.equal(status.loading, false);
 });

@@ -130,7 +130,7 @@
     const seconds=Math.max(1800,+str(a,'crtTf','3600')),H=htfBars(seconds);if(tf()>=seconds)return{trades:[],range:null,err:'Chart timeframe must be below CRT timeframe'};
     const byKey=new Map();for(let i=0;i<H.length;i++)byKey.set(H[i].st,{cur:H[i],prev:H[i-1]||null});
     let key=null,rH=null,rL=null,rT=0,exH=null,exL=null,exHi=-1,exLi=-1,cisdS=null,cisdL=null,upOpen=null,dnOpen=null,usedS=false,usedL=false,day='',dayCount=0,busy=false;
-    const trades=[],tick=CT&&CT.sym&&Number.isFinite(+CT.sym.digits)?Math.pow(10,-CT.sym.digits):Math.pow(10,-PDIG()),buf=num(a,'bufTicks',2)*tick;
+    const trades=[],tick=QTS&&QTS.sym&&Number.isFinite(+QTS.sym.digits)?Math.pow(10,-QTS.sym.digits):Math.pow(10,-PDIG()),buf=num(a,'bufTicks',2)*tick;
     let pdh=-Infinity,pdl=Infinity,priorDay='';const dayHL=new Map();
     B.forEach(b=>{const nd=tradingDay(b.st);let q=dayHL.get(nd);if(!q)q={hi:b.high,lo:b.low};else{q.hi=Math.max(q.hi,b.high);q.lo=Math.min(q.lo,b.low)}dayHL.set(nd,q)});
     for(let i=0;i<B.length;i++){
@@ -163,21 +163,10 @@
   }
   // ===== SSMT+ — pair history from Quantower L1 without switching the active chart symbol =====
   function autoPairName(){const s=String(C.sym||'').toUpperCase();if(/MNQ/.test(s))return'MES';if(/MES/.test(s))return'MNQ';if(/MYM/.test(s))return'MES';if(/YM/.test(s))return'ES';if(/NQ|NAS100|USTEC|US100/.test(s))return'ES';if(/ES|SPX500|US500|SP500/.test(s))return'NQ';return''}
-  async function fetchPairBars(symbolId,lo,hi,depth=0){
-    const r=await ctHist(2137,{ctidTraderAccountId:CT.acc,symbolId,period:1,fromTimestamp:lo*1000,toTimestamp:hi*1000},'bar');
-    const part=(r.trendbar||[]).map(tbToBar).filter(x=>x.u>=lo&&x.u<hi).map(x=>x.b).sort((x,y)=>x[0]-y[0]);
-    if(r.hasMore&&hi-lo>120&&depth<8){const mid=Math.floor((lo+hi)/120)*60;if(mid>lo&&mid<hi)return(await fetchPairBars(symbolId,lo,mid,depth+1)).concat(await fetchPairBars(symbolId,mid,hi,depth+1))}
-    return part;
-  }
   async function loadPair(a){
-    if(!agg.length||PAIR.loading)return;if(!CT?.ready||!CT.acc){PAIR.request=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();PAIR.at=Date.now();PAIR.error='SSMT cần kết nối Quantower L1 trước khi tải mã tương quan.';PAIR.version++;return}
-    const want=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();if(!want){PAIR.request='';PAIR.at=Date.now();PAIR.error='Không tìm được pair tự động cho '+C.sym+'; chuyển Pair mode = Manual.';PAIR.version++;return}
-    const sym=ctFind(want);if(!sym){PAIR.request=want;PAIR.symbol=want;PAIR.at=Date.now();PAIR.data=[];PAIR.error='Broker không có mã đối chiếu '+want+'. Hãy nhập đúng symbolName trong Quantower L1.';PAIR.version++;return}
-    const from=Math.floor(s2u(agg[0].st))-60,to=Math.floor(Date.now()/1000)+60;
-    if(PAIR.request===want&&PAIR.symbol===sym.symbolName&&PAIR.from<=from&&Date.now()-PAIR.at<300000)return;
-    PAIR.loading=true;PAIR.error='';PAIR.symbol=sym.symbolName;PAIR.request=want;PAIR.version++;
-    try{const rows=await fetchPairBars(+sym.symbolId,from,to);PAIR.data=rows;PAIR.from=from;PAIR.to=to;PAIR.at=Date.now();PAIR.error=PAIR.data.length?'':'Mã '+sym.symbolName+' chưa có lịch sử M1 trong cửa sổ chart.';PAIR.version++;
-    }catch(e){PAIR.at=Date.now();PAIR.error='Không tải được lịch sử '+sym.symbolName+': '+String(e.message||e);PAIR.version++}finally{PAIR.loading=false}
+    const want=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();
+    PAIR.request=want;PAIR.symbol='';PAIR.data=[];PAIR.at=Date.now();
+    PAIR.error='SSMT+ requires a second instrument. This terminal is intentionally restricted to NQ-only L1 data, so pair comparison is unavailable.';PAIR.version++;
   }
   const pairBucket=()=>{const M=new Map();for(const q of PAIR.data){const k=bucket(q[0],tf());let x=M.get(k);if(!x){x={hi:q[2],lo:q[3]};M.set(k,x)}else{x.hi=Math.max(x.hi,q[2]);x.lo=Math.min(x.lo,q[3])}}return M};
   const isoWeek=d=>{const z=new Date(d+'T12:00:00Z'),day=(z.getUTCDay()+6)%7;z.setUTCDate(z.getUTCDate()-day+3);const y=z.getUTCFullYear(),first=new Date(Date.UTC(y,0,4)),fd=(first.getUTCDay()+6)%7;first.setUTCDate(first.getUTCDate()-fd+3);return y+'-'+String(1+Math.round((z-first)/604800000)).padStart(2,'0')};
@@ -378,7 +367,7 @@
   window.drawMarketModelIndicators=(w,h)=>{
     if(!Array.isArray(ACT)||!$bars().length)return;
     for(const k of KEY){const a=active(k);if(!a)continue;try{
-      if(k==='ssmtPlus'){const wanted=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();if(!PAIR.loading&&(PAIR.request!==wanted||Date.now()-PAIR.at>300000|| (PAIR.data.length&&PAIR.from>s2u(agg[0].st))||(CT?.ready&&!PAIR.data.length&&PAIR.error.includes('Quantower L1'))))loadPair(a).catch(e=>{PAIR.error=String(e.message||e);PAIR.loading=false;PAIR.version++});const d=cacheGet(a,calcSSMT);drawSSMT(a,d)}
+      if(k==='ssmtPlus'){const wanted=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();if(!PAIR.loading&&(PAIR.request!==wanted||Date.now()-PAIR.at>300000|| (PAIR.data.length&&PAIR.from>s2u(agg[0].st))||(QTS?.ready&&!PAIR.data.length&&PAIR.error.includes('Quantower L1'))))loadPair(a).catch(e=>{PAIR.error=String(e.message||e);PAIR.loading=false;PAIR.version++});const d=cacheGet(a,calcSSMT);drawSSMT(a,d)}
       else if(k==='crtSoup')drawCRT(a,cacheGet(a,calcCRT));
       else if(k==='sdRangePlus')drawSD(a,cacheGet(a,calcSD),w);
       else if(k==='wyckoffPlus')drawWyckoff(a,cacheGet(a,calcWyckoff));

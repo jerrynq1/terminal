@@ -6,7 +6,7 @@ const serverToUtc=sec=>sec-2*3600;
 const context=vm.createContext({
   window:{MarketStatsCore:C},
   document:{getElementById:()=>null},
-  CT:{sym:{id:77}},
+  QTS:{sym:{id:77}},
   m1:[[1704724200,100,105,99,104,123456],[1704724260,104,108,103,107,888888]],
   s2u:serverToUtc,
   console,Date,Intl,Map,Set,Array,Number,String,Math,Float64Array,Promise,Error,IDBKeyRange:{only:x=>x}

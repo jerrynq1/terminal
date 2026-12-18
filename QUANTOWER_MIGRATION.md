@@ -1,25 +1,23 @@
-# Quantower L1 migration (NQ only)
+# Quantower L1 migration — NQ only
 
 ## Data path
-Rithmic -> Quantower Indicator `Quantower L1 -> Localhost` -> Local Bridge TCP 127.0.0.1:8789 -> WebSocket `ws://127.0.0.1:8788/ws` -> Trading Terminal.
+Rithmic → Quantower Indicator `Quantower L1 → Localhost` → Local Bridge TCP `127.0.0.1:8789` → WebSocket `ws://127.0.0.1:8788/ws` → Trading Terminal.
 
-## What changed
-- Removed the browser-side cTrader Open API client and cTrader credential form.
-- Fixed the terminal symbol to `NQ`.
-- Quotes update Best Bid/Ask. Trade prints build live OHLCV bars from exchange prints.
-- Footprint volume is aggregated from individual trades only when the Quantower aggressor flag is Buy or Sell. Unknown aggressor prints are excluded from buy/sell delta and counted in the feed diagnostics.
-- Big-trade/print data is sourced from individual Quantower trade prints.
-- The app no longer requests Quantower L1 trendbars or tick history.
+## Frontend data
+- Fixed instrument: `NQ` (`NQ@CME` in the bridge payload). Symbol picker is read-only.
+- Last trade prints build live M1 OHLCV; selected chart timeframes aggregate those M1 bars.
+- Best Bid/Ask updates from quote messages.
+- Footprint Buy/Sell delta uses only an explicit aggressor flag. Unknown side is counted separately, not guessed.
+- Big Trades are derived from individual trade prints and the configured threshold.
+- Multi-chart panes are NQ-only and share the same live tape.
 
-## Important limitations
-- Quantower L1 bridge protocol currently streams live trades and top-of-book quotes; it does not provide historical backfill. A fresh browser session starts building candles when the first live NQ trade arrives. The Local Bridge records NDJSON, but this terminal build does not yet replay those files as chart history.
-- L1 does not contain full DOM/MBO depth or queue position. The DOM/L2 panel is not supported by this feed.
-- Cross-symbol Market Statistics and paired-symbol indicators cannot obtain other symbols from the NQ-only feed.
-- Historical Footprint/Big Trade data before the collector starts is unavailable.
-- Existing chart, drawing, indicators and orderflow UI are preserved where their inputs can be derived from NQ live trades.
+## Removed / unsupported
+- No cTrader Open API, OAuth, Client ID/Secret, Access Token, Account ID or broker symbol discovery.
+- No historical trendbar/tick requests. The live WebSocket does not backfill history; a fresh browser session begins chart history from the first received trade.
+- Local Bridge NDJSON recording is not automatically replayed by this frontend build.
+- No L2/MBO depth or queue position; DOM depth cannot be populated from this L1 feed.
+- No second symbol for SSMT/pair calculations.
+- Market Statistics can ingest only NQ M1 bars collected in the current browser chart/session or existing local cache; it cannot download missing historical bars from Quantower L1.
 
-## Run
-1. Start the Quantower Local Bridge (TCP 8789 / WebSocket 8788).
-2. In Quantower, add `Quantower L1 -> Localhost` to the NQ chart.
-3. Open this terminal locally and go to Settings -> Connect Quantower.
-4. Confirm the status is CONNECTED · NQ and wait for incoming trade prints.
+## Connection diagnostics
+Open Settings → Connect Quantower. The settings panel also reads `http://127.0.0.1:8788/health` to show TCP/WS client counts. If Bridge reports `wsClients: 0`, the browser has not connected to `/ws`; run the Terminal locally on the same PC as the Bridge and allow local-network access when the browser prompts.

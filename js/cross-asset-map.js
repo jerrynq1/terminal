@@ -26,8 +26,8 @@
   const sourceSpot=()=>num(XMAP.snapshot?.price);
   function targetSpot(){
     try{
-      if(typeof CT!=='undefined'&&CT.sym&&CT.sym.req!==C.sym)return null;
-      if(typeof CT!=='undefined'&&CT.bid>0&&CT.sym&&CT.sym.req===C.sym)return CT.bid/1e5;
+      if(typeof QTS!=='undefined'&&QTS.sym&&QTS.sym.req!==C.sym)return null;
+      if(typeof QTS!=='undefined'&&QTS.bid>0&&QTS.sym&&QTS.sym.req===C.sym)return QTS.bid/1e5;
     }catch{}
     try{const b=agg&&agg[agg.length-1];if(b&&Number.isFinite(+b.close))return +b.close}catch{}
     return null;
@@ -84,7 +84,7 @@
     const ratio=tp/sp,coverage=Number.isFinite(s.coverage)?(s.coverage*100).toFixed(1)+'%':'—';
     const updated=s.updatedAt?new Date(s.updatedAt).toLocaleTimeString('vi-VN'):'—';
     const sourceTs=timestampMs(s.priceTime),sourceAge=sourceTs===null?null:Math.max(0,Date.now()-sourceTs);
-    let targetAge=null;try{targetAge=typeof CT!=='undefined'&&CT.lastSpot?Math.max(0,Date.now()-CT.lastSpot):null}catch{}
+    let targetAge=null;try{targetAge=typeof QTS!=='undefined'&&QTS.lastSpot?Math.max(0,Date.now()-QTS.lastSpot):null}catch{}
     const staleSource=sourceAge!==null&&sourceAge>15*60*1000,staleTarget=targetAge!==null&&targetAge>2*60*1000;
     const freshness=`ETF spot ${ageLabel(sourceAge)} · Quantower L1 ${ageLabel(targetAge)}`;
     const complete=s.complete?'full chain':`partial ${s.oiKnown||0}/${s.totalContracts||0} OI`;

@@ -27,9 +27,9 @@
     await new Promise((resolve,reject)=>{const tx=db.transaction(["chunks","meta"],"readwrite"),st=tx.objectStore("chunks"),req=st.index("symbolId").openCursor(IDBKeyRange.only(+symbolId));req.onsuccess=()=>{const cur=req.result;if(cur){cur.delete();cur.continue();}};tx.objectStore("meta").delete(+symbolId);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
   }
   function candidates(){
-    if(!CT||!Array.isArray(CT.symbols))return [];
+    if(!QTS||!Array.isArray(QTS.symbols))return [];
     const re=/(^|[^A-Z])(NQ|NAS100|NASDAQ100|NASDAQ|US100|USTEC|USTECH|NDX)([^A-Z]|$)/i;
-    return CT.symbols.filter(x=>x&&x.enabled!==false&&re.test(String(x.symbolName||""))).sort((a,b)=>scoreSymbol(a)-scoreSymbol(b));
+    return QTS.symbols.filter(x=>x&&x.enabled!==false&&re.test(String(x.symbolName||""))).sort((a,b)=>scoreSymbol(a)-scoreSymbol(b));
   }
   function scoreSymbol(s){const n=String(s.symbolName||"").toUpperCase();if(n==="NAS100")return 0;if(/^NAS100[._-]/.test(n))return 1;if(n==="NQ")return 2;if(/^NQ[._-]/.test(n))return 3;if(n.includes("US100"))return 4;if(n.includes("USTEC"))return 5;if(n.includes("NASDAQ"))return 6;return 7;}
   function fillSymbols(){
@@ -43,13 +43,13 @@
   function selectedSymbol(){const id=+$m("msSymbol")?.value;return candidates().find(s=>+s.symbolId===id)||null;}
   let brokerConnectPromise=null;
   async function ensureBroker(){
-    if(CT.ready)return;
-    if(CT.ep){try{await CT.ep}catch{}if(CT.ready)return;}
-    if(!brokerConnectPromise)brokerConnectPromise=ctConnect().finally(()=>{brokerConnectPromise=null;});
+    if(QTS.ready)return;
+    if(QTS.ep){try{await QTS.ep}catch{}if(QTS.ready)return;}
+    if(!brokerConnectPromise)brokerConnectPromise=qtConnect().finally(()=>{brokerConnectPromise=null;});
     await brokerConnectPromise;
   }
   function decodeTB(tb){
-    // Quantower L1 trendbar timestamps are UTC minutes; OHLC is scaled by 1e5.
+    // Legacy decoder retained for imported records only; the live NQ bridge does not expose trendbars or historical requests.
     // Volume is deliberately ignored: this module measures price range only.
     const t=Number(tb?.utcTimestampInMinutes)*MIN,lo=Number(tb?.low);
     if(!Number.isFinite(t)||!Number.isFinite(lo))return null;
@@ -57,22 +57,18 @@
     const row=[t,p(lo+(Number(tb.deltaOpen)||0)),p(lo+(Number(tb.deltaHigh)||0)),p(lo),p(lo+(Number(tb.deltaClose)||0))];
     return row.every(Number.isFinite)&&row[2]>=row[3]?row:null;
   }
-  async function fetchRange(symbolId,from,to,depth=0){
-    if(depth>16)throw new Error("Lịch sử M1 bị phân trang quá sâu; dừng để tránh tải thiếu.");
-    const r=await ctHist(2137,{ctidTraderAccountId:CT.acc,symbolId:+symbolId,period:1,fromTimestamp:Math.floor(from),toTimestamp:Math.floor(to-1)},"bar");
-    const got=(r.trendbar||[]).map(decodeTB).filter(x=>x&&x[0]>=from&&x[0]<to).sort((a,b)=>a[0]-b[0]);
-    if(!r.hasMore)return got;
-    if(to-from<=2*MIN)throw new Error("Quantower L1 báo còn dữ liệu nhưng cửa sổ chỉ còn 1–2 phút. Đã dừng để không tạo bộ dữ liệu thiếu.");
-    let mid=Math.floor(((from+to)/2)/MIN)*MIN;if(mid<=from)mid=from+MIN;if(mid>=to)mid=to-MIN;
-    const [a,b]=await Promise.all([fetchRange(symbolId,from,mid,depth+1),fetchRange(symbolId,mid,to,depth+1)]);
-    return a.concat(b);
+  async function fetchRange(symbolId,from,to){
+    // L1 bridge has no historical request API. Use only M1 rows actually collected by this browser session.
+    if(!QTS?.sym||+symbolId!==+QTS.sym.id)throw new Error("Quantower L1 NQ-only: Market Statistics chỉ đọc dữ liệu NQ đã thu thập trên Chart.");
+    const source=chartM1Rows(symbolId);if(!source.rows.length)return [];
+    return source.rows.filter(row=>row[0]>=from&&row[0]<to);
   }
   function toFlat(bars){const a=new Float64Array(bars.length*ROW_STRIDE);let k=0;for(const b of bars)for(let j=0;j<ROW_STRIDE;j++)a[k++]=b[j];return a;}
   function normChunkBars(bars){const out=[];let last=-1;for(const b of bars){if(b[0]===last)continue;last=b[0];out.push(b);}return out;}
 
   function chartM1Rows(symbolId){
     if(typeof m1==="undefined"||!Array.isArray(m1)||!m1.length)return {rows:[],reason:"Chart chưa có nến M1 trong bộ nhớ. Hãy tải M1 trên Chart trước."};
-    if(!CT?.sym||+CT.sym.id!==+symbolId)return {rows:[],reason:"Mã đang mở trên Chart khác mã thống kê. Hãy chọn cùng symbol trên Chart và Market Stats."};
+    if(!QTS?.sym||+QTS.sym.id!==+symbolId)return {rows:[],reason:"Mã đang mở trên Chart khác mã thống kê. Hãy chọn cùng symbol trên Chart và Market Stats."};
     if(typeof s2u!=="function")return {rows:[],reason:"Thiếu bộ chuyển giờ server sang UTC; không thể nhập timestamp an toàn."};
     const rows=[];let prevServerSec=NaN,prevUtcSec=NaN,prevBarTime=NaN,needsSort=false;
     for(const b of m1){
@@ -289,7 +285,7 @@
     if($m("msDelete"))$m("msDelete").onclick=async()=>{const s=selectedSymbol();if(!s)return;if(!confirm(`Xóa toàn bộ cache M1 của ${s.symbolName} trên trình duyệt này?`))return;await deleteSymbol(s.symbolId);S.result=null;S.meta=null;render();setStatus("Đã xóa cache M1 cục bộ.","ok");};
   }
   async function onOpen(){
-    try{if(!CT.ready)await ensureBroker();}catch(e){/* vẫn cho xem cấu hình khi chưa kết nối */}
+    try{if(!QTS.ready)await ensureBroker();}catch(e){/* vẫn cho xem cấu hình khi chưa kết nối */}
     const L=fillSymbols();if(!L.length){setStatus("Chưa thấy danh sách mã. Vào Kết nối Quantower L1 trước.","warn");render();return;}
     const s=selectedSymbol();if(s)await refreshCache();
   }

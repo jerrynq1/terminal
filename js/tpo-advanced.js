@@ -30,15 +30,15 @@ async function tpoXLoadHistory(force=false){
   if(TPOX.loading)return false;
   if(typeof RP!=="undefined"&&RP.on){tpoXStatus("Replay: chỉ dùng dữ liệu đã lộ","");tpoXRender();return false}
   if(!force&&TPOX.loaded&&TPOX.symbol===C.sym&&TPOX.historyBars.length){tpoXRender();return true}
-  if(typeof ctEnsure!=="function"||typeof ctBars!=="function"){tpoXStatus("Không tìm thấy bộ tải M1 Quantower L1","bad");return false}
+  if(typeof qtEnsure!=="function"||typeof qtBars!=="function"){tpoXStatus("Không tìm thấy bộ tải M1 Quantower L1","bad");return false}
   TPOX.loading=true;TPOX.error="";const sym=C.sym;let epoch=0;
   try{
-    tpoXStatus("Đang kiểm tra kết nối Quantower L1…");if(typeof ctReady==="function"&&!ctReady())await ctEnsure();
-    if(typeof ctReady==="function"&&!ctReady())throw new Error("Quantower L1 chưa sẵn sàng");
-    epoch=typeof CT!=="undefined"?CT.epoch:0;const now=Math.floor(Date.now()/1000),sessions=TPOX.options.lookbackSessions;
+    tpoXStatus("Đang kiểm tra kết nối Quantower L1…");if(typeof qtReady==="function"&&!qtReady())await qtEnsure();
+    if(typeof qtReady==="function"&&!qtReady())throw new Error("Quantower L1 chưa sẵn sàng");
+    epoch=typeof QTS!=="undefined"?QTS.epoch:0;const now=Math.floor(Date.now()/1000),sessions=TPOX.options.lookbackSessions;
     const days=Math.min(62,Math.max(7,Math.ceil(sessions*TPO.options.sessionHours/24*1.8+5))),from=now-days*86400,chunk=7*86400;
     const pulled=[];let hi=now+120;
-    for(let end=hi;end>from;){const lo=Math.max(from,end-chunk);tpoXStatus(`Đang tải M1 lịch sử · ${Math.ceil((hi-lo)/86400)} ngày gần nhất…`);const batch=await ctBars(lo,end);if(sym!==C.sym||(typeof CT!=="undefined"&&epoch!==CT.epoch))throw new Error("Mã giao dịch hoặc kết nối đã thay đổi trong lúc tải");if(batch?.length)pulled.push(...batch);end=lo;}
+    for(let end=hi;end>from;){const lo=Math.max(from,end-chunk);tpoXStatus(`Đang tải M1 lịch sử · ${Math.ceil((hi-lo)/86400)} ngày gần nhất…`);const batch=await qtBars(lo,end);if(sym!==C.sym||(typeof QTS!=="undefined"&&epoch!==QTS.epoch))throw new Error("Mã giao dịch hoặc kết nối đã thay đổi trong lúc tải");if(batch?.length)pulled.push(...batch);end=lo;}
     TPOX.historyBars=tpoXMergeBars(pulled,Array.isArray(m1)?m1:[]);TPOX.loaded=true;TPOX.symbol=sym;TPOX.epoch=epoch;TPOX.lastLoadAt=Date.now();tpoXCacheBust();
     tpoXStatus(`Đã tải ${TPOX.historyBars.length.toLocaleString("en-US")} nến M1 · ${days} ngày`);tpoRenderStandalone(true);tpoXRender();return true;
   }catch(e){TPOX.error=String(e?.message||e);tpoXStatus("Không tải được lịch sử: "+TPOX.error,"bad");tpoXRender();return false}

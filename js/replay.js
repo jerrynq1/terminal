@@ -128,7 +128,7 @@ function rpToggle(){
   if(RP.pick){rpPickEnd();return}
   if(typeof show==="function"&&cur!=="chart")show("chart");
   if(SUB()){status("Replay cần khung từ M1 trở lên (đang ở khung giây)","bad");return}
-  if(!m1.length||!ctReady()){status("Chưa có dữ liệu để replay, hãy đợi chart tải xong","bad");return}
+  if(!m1.length||!qtReady()){status("Chưa có dữ liệu để replay, hãy đợi chart tải xong","bad");return}
   RP.pick=true;RP.msg="";rpUi();rpTick();
 }
 function rpPickEnd(){RP.pick=false;RP.hov=null;RP.msg="";const o=$("rpO");if(o)o.style.display="none";rpUi();rpTick()}
@@ -142,7 +142,7 @@ function rpExit(){
   if(was){for(let i=RP.fi;i<RP.tot;i++)m1.push(RP.fut[i])}   // trả lại phần chưa chạy: m1 liền mạch tới lúc bắt đầu replay
   rpReset();
   if(was){
-    CT.quoteDirty=true;CT.barDirty=true;rebuild(false);try{chart.timeScale().scrollToRealTime()}catch{}
+    QTS.quoteDirty=true;QTS.barDirty=true;rebuild(false);try{chart.timeScale().scrollToRealTime()}catch{}
     status(m1.length+" nến M1 · Quantower L1","ok");catchUp();            // bù các nến mới đóng trong lúc replay
   }
 }
@@ -152,7 +152,7 @@ async function rpEnsureBack(target,g){
     if(RP.cancel||g!==gen)return false;
     const top=m1Old,lo=top-m1Span;
     rpSay("Đang tải dữ liệu từ "+rpFmt(m1[0][0])+" lùi về "+rpFmt(target)+"…");
-    const bars=await ctBars(lo,top);
+    const bars=await qtBars(lo,top);
     if(RP.cancel||g!==gen)return false;
     m1Old=lo;m1Span=Math.min(m1Span*2,M1_MAXSPAN);
     if(bars.length){m1Empty=0;m1=bars.concat(m1)}
