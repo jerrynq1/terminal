@@ -22,7 +22,7 @@
     p:[
       sel('crtTf','CRT timeframe','3600',[['1800','30 phút'],['3600','1 giờ'],['7200','2 giờ'],['14400','4 giờ'],['21600','6 giờ'],['28800','8 giờ'],['43200','12 giờ'],['86400','1 ngày']],'Model',{mn:1}),
       bool('useLong','Longs',true,'Model'),bool('useShort','Shorts',true,'Model'),
-      int('bufTicks','Stop buffer (ticks)',2,'Risk',0,100),num('maxStop','Max stop (points)',0,'Risk',0,.1,100000),num('minRR','Min R to far side',1.5,'Risk',.5,.25,20),num('riskUsd','Risk ($)',350,'Risk',1,1,1000000,{tt:'Giữ tham số từ Pine gốc; bản port hiện chưa tự tính số hợp đồng vì chưa có point value / contract sizing đáng tin cậy cho mọi symbol cTrader.'}),int('maxTrades','Max trades per day',3,'Risk',1,10),bool('beAfter','Move stop to BE once TP1 hits',true,'Risk'),bool('delOut','Delete stopped-out setups',true,'Risk'),
+      int('bufTicks','Stop buffer (ticks)',2,'Risk',0,100),num('maxStop','Max stop (points)',0,'Risk',0,.1,100000),num('minRR','Min R to far side',1.5,'Risk',.5,.25,20),num('riskUsd','Risk ($)',350,'Risk',1,1,1000000,{tt:'Giữ tham số từ Pine gốc; bản port hiện chưa tự tính số hợp đồng vì chưa có point value / contract sizing đáng tin cậy cho mọi symbol Quantower L1.'}),int('maxTrades','Max trades per day',3,'Risk',1,10),bool('beAfter','Move stop to BE once TP1 hits',true,'Risk'),bool('delOut','Delete stopped-out setups',true,'Risk'),
       bool('limitWin','Limit to window',false,'Window'),text('win','Window (NY)','0200-1600','Window'),
       sel('disp','Display','Minimal',display,'Display',{mn:1}),bool('showPend','Pending setup preview',false,'Display'),bool('aMark','Mark A-grade',true,'Display'),int('maxVis','Max visible',10,'Display',1,50),int('extMin','Entry extension (minutes)',15,'Display',0,120),
       sel('lineStyle','Level style','Dotted',styles,'Level style'),int('lvW','Level width',1,'Level style',1,4),
@@ -31,10 +31,10 @@
   });
 
   add('ssmtPlus',{
-    n:'SSMT+',t:'mm',ver:1,d:'Smart Money Technique · divergence giữa chart hiện tại và một mã tương quan trên Micro 22.5m, 90m, Daily quarter, Weekly và Monthly. Cần feed lịch sử mã đối chiếu từ cTrader.',
+    n:'SSMT+',t:'mm',ver:1,d:'Smart Money Technique · divergence giữa chart hiện tại và một mã tương quan trên Micro 22.5m, 90m, Daily quarter, Weekly và Monthly. Cần feed lịch sử mã đối chiếu từ Quantower L1.',
     p:[
       sel('pairMode','Pair mode','Auto',[['Auto','Tự động'],['Manual','Thủ công']],'Correlated Symbol',{mn:1}),
-      text('pairSymbol','Manual symbol','US500','Correlated Symbol',{tt:'Tên symbol phải tồn tại trong danh sách mã của tài khoản cTrader. Có thể nhập ES, US500, SPX500… tùy broker.'}),
+      text('pairSymbol','Manual symbol','US500','Correlated Symbol',{tt:'Tên symbol phải tồn tại trong danh sách mã của tài khoản Quantower L1. Có thể nhập ES, US500, SPX500… tùy broker.'}),
       bool('showMicro','Micro (22.5m)',false,'Cycles'),bool('show90','90-Minute',true,'Cycles'),bool('showDaily','Daily',true,'Cycles'),
       bool('showQ1','Q1',true,'Daily quarters'),bool('showQ2','Q2',true,'Daily quarters'),bool('showQ3','Q3',true,'Daily quarters'),bool('showQ4','Q4',true,'Daily quarters'),
       bool('showWeek','Weekly',true,'Cycles'),bool('showMonth','Monthly',true,'Cycles'),

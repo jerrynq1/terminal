@@ -1,6 +1,6 @@
 /* QUANT TERMINAL · CYBER CHART-FIRST SHELL
    This file intentionally overrides the original workspace skin while keeping
-   the original chart, cTrader feed and indicator engines intact. */
+   the original chart, Quantower L1 feed and indicator engines intact. */
 :root{
   --bgg:#040812;
   --card:rgba(8,15,27,.96);

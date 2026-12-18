@@ -73,7 +73,7 @@ function drawST(){
   const x=cvs.getContext("2d");x.setTransform(dp,0,0,dp,0,0);x.clearRect(0,0,W,H);
   const tx=COL().tx,mono="Consolas,ui-monospace,Menlo,monospace",msg=m=>{x.fillStyle=tx;x.font="12px system-ui,sans-serif";x.textAlign="left";x.textBaseline="middle";x.fillText(m,10,H/2)};
   if(!rows.length)return msg(dl("Statistic: chưa bật dòng nào","Statistic: no rows enabled","Statistic：未启用任何行"));
-  if(!FPM.size)return msg(fpLast?dl("Statistic: chưa có dữ liệu tick (kiểm tra kết nối cTrader)","Statistic: no tick data yet (check the cTrader connection)","Statistic：暂无 tick 数据（请检查 cTrader 连接）"):"");
+  if(!FPM.size)return msg(fpLast?dl("Statistic: chưa có dữ liệu tick (kiểm tra kết nối Quantower L1)","Statistic: no tick data yet (check the Quantower L1 connection)","Statistic：暂无 tick 数据（请检查 Quantower L1 连接）"):"");
   const S=stPrep(a),lr=ts.getVisibleLogicalRange();if(!lr)return;
   const pw=chart.priceScale("right").width(),gx=Math.max(0,W-pw),i0=Math.max(0,Math.floor(lr.from)-1),i1=Math.min(agg.length-1,Math.ceil(lr.to)+1);
   const xa=ts.logicalToCoordinate(i0),xb=ts.logicalToCoordinate(i0+1),bs=xa!=null&&xb!=null?xb-xa:0;if(bs<=0)return;

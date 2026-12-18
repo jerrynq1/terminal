@@ -132,7 +132,7 @@ function drawHAB(w,h){
   const Q=Object.assign(pdef(IND.hab),a.p);
   if(!FPM.size){
     if(fpLast&&!fpOn()){ctx.save();ctx.textAlign="right";ctx.textBaseline="top";ctx.font="12px system-ui,sans-serif";ctx.globalAlpha=.6;ctx.fillStyle=ink();
-      ctx.fillText("Heavy Absorption: chưa có dữ liệu tick (kiểm tra kết nối cTrader)",w-10,8);ctx.restore()}
+      ctx.fillText("Heavy Absorption: chưa có dữ liệu tick (kiểm tra kết nối Quantower L1)",w-10,8);ctx.restore()}
     return}
   const step=haStep(Q),e=fpSI(step)/FPU,N=agg.length,j0=Math.max(0,Math.floor(lr.from)-1),i1=Math.min(N-1,Math.ceil(lr.to)+1);
   haAlert(Q,step);

@@ -86,17 +86,17 @@ test('registers all five supplied Pine ports in the Market Model indicator categ
   }
 });
 
-test('renders all five indicators without runtime exceptions when cTrader is disconnected', () => {
+test('renders all five indicators without runtime exceptions when Quantower L1 is disconnected', () => {
   const { sandbox, errors } = makeRuntime();
   sandbox.drawMarketModelIndicators(1200, 650);
   assert.deepEqual(errors, []);
-  assert.match(sandbox.marketModelIndicatorsStatus().pair.error, /cTrader/);
+  assert.match(sandbox.marketModelIndicatorsStatus().pair.error, /Quantower L1/);
 });
 
 test('shows SSMT broker connection status rather than substituting another symbol', () => {
   const { sandbox, labels } = makeRuntime();
   sandbox.drawMarketModelIndicators(1200, 650);
-  assert.ok(labels.some(x => x.includes('SSMT+: SSMT cần kết nối cTrader')));
+  assert.ok(labels.some(x => x.includes('SSMT+: SSMT cần kết nối Quantower L1')));
 });
 
 test('PO3 enforces both the configured limit and half-PO3-timeframe rule', () => {
@@ -114,7 +114,7 @@ test('turning all five indicators off prevents pair-feed requests and overlay er
   assert.equal(sandbox.marketModelIndicatorsStatus().pair.loading, false);
 });
 
-test('SSMT refreshes its cached calculation after the cTrader pair feed arrives', async () => {
+test('SSMT refreshes its cached calculation after the Quantower L1 pair feed arrives', async () => {
   const { sandbox, errors } = makeRuntime({ connected: true });
   sandbox.drawMarketModelIndicators(1200, 650);
   await new Promise(resolve => setImmediate(resolve));

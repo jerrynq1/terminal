@@ -1,6 +1,6 @@
 /* ===== Orderflow: Big Trade (indicator "bt") =====
-   2 cách xác định "lệnh lớn" (cTrader không có tape khớp lệnh thật nên đều là ước lượng):
-   - "run" (mặc định): 1 lệnh = chuỗi tick liên tiếp CÙNG chiều, 2 tick kề nhau cách nhau ≤ gap ms (xem btFeed trong ctrader.js). Volume = số tick, giá = bình quân giá khớp ước lượng.
+   2 cách xác định "lệnh lớn" (Quantower L1 không có tape khớp lệnh thật nên đều là ước lượng):
+   - "run" (mặc định): 1 lệnh = chuỗi tick liên tiếp CÙNG chiều, 2 tick kề nhau cách nhau ≤ gap ms (xem btFeed trong Quantower L1.js). Volume = số tick, giá = bình quân giá khớp ước lượng.
      Gần với 1 lệnh thị trường quét sổ lệnh nhất, không bị cắt đôi ở ranh giới phút, và không gộp nhầm nhiều lệnh nhỏ rải rác.
    - "lvl": volume MUA hoặc BÁN tại 1 mức giá trong 1 phút M1 (cách cũ).
    Ngưỡng "Tự động" theo phân vị của các lệnh ĐÃ ĐÓNG, chỉ tính lại khi có thêm dữ liệu lịch sử hoặc dữ liệu tăng >5% (không nhấp nháy theo từng tick live). */
@@ -52,7 +52,7 @@ function drawBT(w,h){
   const Q=Object.assign(pdef(IND.bt),a.p),mono="Consolas,ui-monospace,Menlo,monospace";
   if(!FPM.size){
     if(fpLast&&!fpOn()){ctx.save();ctx.textAlign="right";ctx.textBaseline="top";ctx.font="12px system-ui,sans-serif";ctx.globalAlpha=.6;ctx.fillStyle=ink();
-      ctx.fillText(dl("Big Trade: chưa có dữ liệu tick (kiểm tra kết nối cTrader)","Big Trade: no tick data yet (check the cTrader connection)","Big Trade：暂无 tick 数据（请检查 cTrader 连接）"),w-10,8);ctx.restore()}
+      ctx.fillText(dl("Big Trade: chưa có dữ liệu tick (kiểm tra kết nối Quantower L1)","Big Trade: no tick data yet (check the Quantower L1 connection)","Big Trade：暂无 tick 数据（请检查 Quantower L1 连接）"),w-10,8);ctx.restore()}
     return;
   }
   const S=btPrep(a),step=S.step,N=Math.max(1,Math.round(Q.zbar));

@@ -331,7 +331,7 @@
     }
     setData(['Time','TargetReturn','FactorReturn','VolatilityChange'],rows,',','OLS DEMO tổng hợp · β mục tiêu: Intercept=0.25, X1=1.8, X2=-0.7 (không phải market feed)');
   }
-  function useChart(){if(typeof m1==='undefined'||!Array.isArray(m1)||!m1.length)throw new Error('Chart chưa có dữ liệu M1. Hãy kết nối cTrader và tải dữ liệu trước.');const bars=m1.map(b=>[new Date(Number(b[0])*1000).toISOString(),b[1],b[2],b[3],b[4],b[5]]);setData(['Time','Open','High','Low','Close','TickVolume'],bars,',',`cTrader ${typeof C!=='undefined'?C.sym:'M1'} · M1 đang tải trong Chart`)}
+  function useChart(){if(typeof m1==='undefined'||!Array.isArray(m1)||!m1.length)throw new Error('Chart chưa có dữ liệu M1. Hãy bật Quantower L1 Bridge và chờ NQ trade prints.');const bars=m1.map(b=>[new Date(Number(b[0])*1000).toISOString(),b[1],b[2],b[3],b[4],b[5]]);setData(['Time','Open','High','Low','Close','TickVolume'],bars,',',`Quantower NQ ${typeof C!=='undefined'?C.sym:'M1'} · M1 đang tải trong Chart`)}
   function importFile(file){if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const parsed=QuantStats.parseCSV(reader.result);setData(parsed.headers,parsed.rows,parsed.delimiter,`CSV: ${file.name}`)}catch(e){note(e.message,true)}};reader.onerror=()=>note('Không đọc được file CSV.',true);reader.readAsText(file)}
   function downloadSample(){const csv='Time,Open,High,Low,Close,TickVolume\n2026-01-01T00:00:00Z,2650,2652,2649,2651,120\n2026-01-01T00:01:00Z,2651,2654,2650,2653,145\n2026-01-01T00:02:00Z,2653,2655,2651,2652,132\n';const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='gexadecimal-quant-sample.csv';a.click();URL.revokeObjectURL(u)}
   function init(){

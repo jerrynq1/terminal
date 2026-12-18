@@ -17,19 +17,9 @@ const loadCtf=()=>{try{CTF=[...new Set((JSON.parse(ld0("tp_ctf","[]"))||[]).map(
 const saveCtf=()=>{try{localStorage.setItem("tp_ctf",JSON.stringify(CTF))}catch{}};
 const allTfs=()=>[...TFS,...CTF.map(s=>[tfName(s),s])].sort((a,b)=>a[1]-b[1]);
 loadCtf();
-let C={sym:ld("tp_sym","XAUUSD"),tf:+ld("tp_tf",900)};
+let C={sym:"NQ",tf:+ld("tp_tf",900)};
 if(!okTf(C.tf))C.tf=900;
 let P={theme:ld("gx-theme","")||ld("tp_theme","")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"),sc:ld("tp_sc","")==="1"};
 
-/* ================= LỖI cTrader -> tiếng Việt (kết nối + dữ liệu nằm ở ctrader.js) ================= */
-const why=e=>{
-  const m=String(e&&e.message||e);
-  if(m==="NET")return"không kết nối được tới cTrader (kiểm tra mạng; wss://...ctraderapi.com:5036 có thể bị chặn bởi mạng/VPN/tường lửa)";
-  if(m==="TIMEOUT")return"cTrader không phản hồi (quá thời gian chờ)";
-  if(m==="CT_NOKEY")return"chưa có key cTrader, mở Settings để nhập Client ID, Client Secret và Access Token";
-  if(/^CH_CLIENT_AUTH_FAILURE/.test(m))return"Client ID hoặc Client Secret không đúng ("+m+")";
-  if(/^CH_ACCESS_TOKEN_INVALID/.test(m))return"Access Token không hợp lệ hoặc đã hết hạn, hãy lấy token mới ("+m+")";
-  if(/^CT_NOACC/.test(m))return m.replace(/^CT_NOACC:?\s*/,"không tìm được tài khoản: ");
-  if(/^CT_TOKEN/.test(m))return"Access Token bị thu hồi hoặc tài khoản mất quyền truy cập, hãy lấy token mới ở mục Kết nối";
-  return m;
-};
+/* ================= LỖI KẾT NỐI QUANTOWER LOCAL BRIDGE ================= */
+const why=e=>String(e&&e.message||e);

@@ -80,17 +80,17 @@
     syncExpiryControl(s);
     if(s?.error){el.textContent=`Binance ${SOURCE_NAME[XMAP.source]}: ${s.error}`;setState('Lỗi nguồn dữ liệu','warn');return;}
     if(!s||!sp){el.textContent=`Đang chờ giá underlying ${SOURCE_NAME[XMAP.source]} và Option Chain từ Binance…`;setState('Đang tải','loading');return;}
-    if(!(tp>0)){el.textContent=`Đã có ${SOURCE_NAME[XMAP.source]} ${fmt(sp)} nhưng chart ${pair()} chưa có giá cTrader.`;setState('Chờ giá cTrader','warn');return;}
+    if(!(tp>0)){el.textContent=`Đã có ${SOURCE_NAME[XMAP.source]} ${fmt(sp)} nhưng chart ${pair()} chưa có giá Quantower L1.`;setState('Chờ giá Quantower L1','warn');return;}
     const ratio=tp/sp,coverage=Number.isFinite(s.coverage)?(s.coverage*100).toFixed(1)+'%':'—';
     const updated=s.updatedAt?new Date(s.updatedAt).toLocaleTimeString('vi-VN'):'—';
     const sourceTs=timestampMs(s.priceTime),sourceAge=sourceTs===null?null:Math.max(0,Date.now()-sourceTs);
     let targetAge=null;try{targetAge=typeof CT!=='undefined'&&CT.lastSpot?Math.max(0,Date.now()-CT.lastSpot):null}catch{}
     const staleSource=sourceAge!==null&&sourceAge>15*60*1000,staleTarget=targetAge!==null&&targetAge>2*60*1000;
-    const freshness=`ETF spot ${ageLabel(sourceAge)} · cTrader ${ageLabel(targetAge)}`;
+    const freshness=`ETF spot ${ageLabel(sourceAge)} · Quantower L1 ${ageLabel(targetAge)}`;
     const complete=s.complete?'full chain':`partial ${s.oiKnown||0}/${s.totalContracts||0} OI`;
     const vol=s.volTrigger==null?'Vol Trigger: source không cung cấp':`Vol Trigger: ${fmt(mappedPrice(s.volTrigger),2)}`;
     el.textContent=`${SOURCE_NAME[XMAP.source]} ${fmt(sp)} → ${pair()} ${fmt(tp)} · ×${ratio.toFixed(5)} · ${s.expiry||'—'} · ${complete} · OI coverage ${coverage} · ${vol} · OI update ${updated} · ${freshness}`;
-    if(staleSource||staleTarget)setState(staleSource?'ETF spot cũ':'cTrader spot cũ','warn');
+    if(staleSource||staleTarget)setState(staleSource?'ETF spot cũ':'Quantower L1 spot cũ','warn');
     else setState(s.complete?'Live proxy':'Đang tải full chain','ok');
   }
   function syncExpiryControl(snapshot){

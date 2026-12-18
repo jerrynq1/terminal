@@ -9,42 +9,15 @@ const FPU=1e5,fpSI=step=>Math.max(1,Math.round(step*FPU));
 const fpQ=(p,step)=>Math.floor(Math.round(p*FPU)/fpSI(step));      // chỉ số hàng chứa giá p
 const fpYp=(q,step)=>(q+.5)*fpSI(step)/FPU;                         // giá ở tâm hàng q (để vẽ)
 const fpOn=()=>ACT.find(x=>x.key==="fpr"&&isOn(x)),btOn=()=>ACT.find(x=>x.key==="bt"&&isOn(x));
-// TPO can consume the same cTrader quote rows without enabling the visual Footprint indicator.
+// TPO can consume the same Quantower L1 quote rows without enabling the visual Footprint indicator.
 const tpoOn=()=>typeof TPO!=="undefined"&&!!TPO.options.enabled&&!(typeof RP!=="undefined"&&RP.on);
 const fpRgb=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||"");const n=m?parseInt(m[1],16):8421504;return(n>>16)+","+((n>>8)&255)+","+(n&255)};
 const fpFm=v=>{const a=Math.abs(v);return(v<0?"-":"")+(a>=1e4?(a/1e3).toFixed(1)+"K":Math.round(a))};
 const btGap=()=>{const b=btOn();return b?Math.max(50,Math.min(5000,Math.round(+b.p.gap)||300)):300};   // khoảng nghỉ tối đa (ms) giữa 2 tick của 1 chuỗi Big Trade
 async function fpSync(){
-  const a=fpOn()||btOn()||stOn()||haOn()||domVpOn()||tpoOn();if(!a||SUB()||fpBusy||!ctReady()||!m1.length||Date.now()<fpRetry)return;fpBusy=true;const gp=btGap();
-  try{
-    if(fpSym!==C.sym||fpEpoch!==CT.epoch||fpGap!==gp){FPM.clear();BTE.clear();fpSym=C.sym;fpEpoch=CT.epoch;fpGap=gp;BTG.gap=gp;fpLast=0;fpStart=0;fpCov=null;FPH++;ctFpReset()}
-    const ok=()=>C.sym===fpSym&&fpEpoch===CT.epoch&&btGap()===fpGap&&ctReady();
-    /* Tick tải THEO NHU CẦU, giống nến M1: chỉ tải tới nến trái nhất đang nhìn thấy (fpNeed), kéo chart sang trái thì tải thêm phần cũ hơn.
-       Lần tải đầu: tick lịch sử theo từng cửa sổ MỚI -> CŨ (2 giờ, 4 giờ, 6 giờ/lần). Cửa sổ nào về là vẽ footprint ngay (FPV++).
-       Cửa sổ mới nhất kết thúc ở "bây giờ" và chuyển sang chế độ live (nối tiếp từ tick cuối, không trùng, không hở). */
-    const first=!fpLast,now=Date.now();
-    let hi=first?now:fpStart*1000,lo0;
-    if(first){lo0=Math.floor(fpNeed()/6e4)*6e4;fpStart=Math.floor(lo0/1000);status("Đang tải tick footprint…","")}
-    else{
-      const need=Math.floor(fpNeed()/6e4)*6e4;
-      if(need>=hi-6e4)return;                               // đã đủ tick cho vùng đang xem
-      lo0=Math.max(fpCap(),Math.floor(Math.min(need,hi-3600e3)/6e4)*6e4);   // tải thêm tối thiểu 1 giờ/lần để kéo chart không bị tải vụn
-      if(lo0>=hi)return;
-      status("Đang tải thêm tick footprint…","");
-    }
-    let span=first?2*3600e3:3*3600e3,isFirst=first;
-    for(;;){
-      const lo=Math.max(lo0,Math.floor((hi-span)/6e4)*6e4);
-      await ctFpWindow(lo,isFirst?hi:hi-1,isFirst);
-      if(!ok())return;                                      // đổi mã / nối lại giữa chừng: bỏ, lần sau tải lại từ đầu
-      fpStart=Math.floor(lo/1000);FPV++;FPH++;fpCov=null;dirty=true;isFirst=false;
-      hi=lo;span=Math.min(span*2,3*3600e3);
-      if(lo<=lo0)break;
-    }
-    if(first)fpLast=Math.floor(now/1000);
-    status(m1.length+" nến M1 · cTrader","ok");
-  }catch(e){fpRetry=Date.now()+10000;status("Lỗi tải tick footprint: "+why(e),"bad")}
-  finally{fpBusy=false}
+  const a=fpOn()||btOn()||stOn()||haOn()||domVpOn()||tpoOn();if(!a||SUB()||!ctReady())return;
+  if(fpSym!==C.sym||fpEpoch!==CT.epoch){fpSym='NQ';fpEpoch=CT.epoch;fpGap=btGap();BTG.gap=fpGap;fpLast=Date.now();fpStart=m1.length?Math.floor(s2u(m1[0][0])):0;FPH++;fpCov=null;}
+  /* Quantower L1 supplies live exchange trade prints, not historical tick pages. FPM/BTE are populated in quantower-feed.js. */
 }
 /* Tick nặng hơn nến nhiều, nên có trần an toàn: không tải quá FP_MAXD ngày gần nhất dù kéo chart xa tới đâu. */
 const FP_MAXD=3;      // trước là 14: tick 14 ngày làm tải rất lâu + tính toán nặng. Cần xem xa hơn thì tăng số này (đổi ?v= trong index.html)
@@ -161,7 +134,7 @@ function drawFP(w,h){
       }
     }
   }
-  if(a&&agg.length){let m=!FPM.size?(fpLast?dl("Footprint: chưa có dữ liệu tick (kiểm tra kết nối cTrader)","Footprint: no tick data yet (check the cTrader connection)","Footprint：暂无 tick 数据（请检查 cTrader 连接）"):""):(!show?dl("Footprint: zoom vào để thấy các ô","Footprint: zoom in to see the cells","Footprint：放大可查看格子"):"");
+  if(a&&agg.length){let m=!FPM.size?(fpLast?dl("Footprint: chưa có dữ liệu tick (kiểm tra Quantower L1 bridge)","Footprint: no tick data yet (check the Quantower L1 connection)","Footprint：暂无 tick 数据（请检查 Quantower L1 连接）"):""):(!show?dl("Footprint: zoom vào để thấy các ô","Footprint: zoom in to see the cells","Footprint：放大可查看格子"):"");
     if(!m&&show&&FPM.size){const cv=fpCoverage();if(cv.n>=5&&(cv.pct<97||FPD.trunc)){const pc=cv.pct.toFixed(0);
       m=FPD.trunc?dl("Footprint: tải tick bị cắt dở, dữ liệu có thể thiếu (phủ "+pc+"% số phút)","Footprint: tick download was cut short, data may be incomplete ("+pc+"% of minutes covered)","Footprint：tick 下载被截断，数据可能不完整（覆盖 "+pc+"% 分钟）")
         :dl("Footprint: có tick cho "+pc+"% số phút (broker chỉ lưu tick gần đây, giảm số ngày hoặc chấp nhận phần cũ thiếu)","Footprint: tick data for "+pc+"% of minutes (broker keeps only recent ticks)","Footprint：仅 "+pc+"% 分钟有 tick（经纪商只保留近期 tick）")}}

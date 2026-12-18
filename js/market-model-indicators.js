@@ -3,7 +3,7 @@
  * Source notices: CRT Turtle Soup+, SDRange+, Wyckoff+ and PO3 Plus declare Mozilla Public
  * License 2.0. Wyckoff+ also carries © arleay attribution. SSMT+ has no explicit licence header in
  * the supplied file. This file is a platform port; TradingView Pine execution is not reproduced
- * byte-for-byte. Calculations use the chart's available cTrader OHLCV history.
+ * byte-for-byte. Calculations use the chart's available Quantower L1 OHLCV history.
  */
 (function(){
   'use strict';
@@ -161,7 +161,7 @@
     d.trades.forEach(tr=>{const c=tr.long?color(a,0,'#2962FF'):color(a,1,'#F23645'),end=tr.live?last:tr.end??last,x1=xF(tr.from),x2=tr.live?Math.min(rightX(),xF(last)+num(a,'extMin',15)/Math.max(1,tf())*8):xF(end);if(yes(a,'delOut',true)&&tr.result==='OUT'&&!tr.hit1)return;line(x1,x2,tr.entry,c,num(a,'eWidth',2));line(x1,x2,tr.stop,color(a,3,'#111'),num(a,'lvW',1),lineStyle(a));line(x1,x2,tr.tp2,color(a,3,'#111'),num(a,'lvW',1),lineStyle(a));if(tr.tp1!=null)line(x1,x2,tr.tp1,color(a,3,'#111'),num(a,'lvW',1),'dashed');tag(end,tr.entry,(tr.long?'CRT+':'CRT-')+' '+fmt(tr.entry)+(tr.aGrade&&yes(a,'aMark',true)?' ●':''),c,undefined,false,sizePx(a,'eSize','Tiny'));tag(end,tr.stop,'SL '+fmt(tr.stop),color(a,3,'#aaa'),undefined,false,sizePx(a,'lvSize','Tiny'));tag(end,tr.tp2,'TP2 '+fmt(tr.tp2),color(a,3,'#aaa'),undefined,false,sizePx(a,'lvSize','Tiny'));if(tr.tp1!=null)tag(end,tr.tp1,'TP1 '+fmt(tr.tp1),color(a,3,'#aaa'),undefined,false,sizePx(a,'lvSize','Tiny'));if(tr.hit1&&yes(a,'beAfter',true))tag(end,tr.entry,'BE',color(a,2,'#FF9800'),undefined,false,sizePx(a,'lvSize','Tiny'))});
     if(yes(a,'showPend')){const r=d.range;if(r?.exH!=null)tag(last,r.exH,'CRT sweep H',color(a,1,'#f44'));if(r?.exL!=null)tag(last,r.exL,'CRT sweep L',color(a,0,'#4af'))}
   }
-  // ===== SSMT+ — pair history from cTrader without switching the active chart symbol =====
+  // ===== SSMT+ — pair history from Quantower L1 without switching the active chart symbol =====
   function autoPairName(){const s=String(C.sym||'').toUpperCase();if(/MNQ/.test(s))return'MES';if(/MES/.test(s))return'MNQ';if(/MYM/.test(s))return'MES';if(/YM/.test(s))return'ES';if(/NQ|NAS100|USTEC|US100/.test(s))return'ES';if(/ES|SPX500|US500|SP500/.test(s))return'NQ';return''}
   async function fetchPairBars(symbolId,lo,hi,depth=0){
     const r=await ctHist(2137,{ctidTraderAccountId:CT.acc,symbolId,period:1,fromTimestamp:lo*1000,toTimestamp:hi*1000},'bar');
@@ -170,9 +170,9 @@
     return part;
   }
   async function loadPair(a){
-    if(!agg.length||PAIR.loading)return;if(!CT?.ready||!CT.acc){PAIR.request=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();PAIR.at=Date.now();PAIR.error='SSMT cần kết nối cTrader trước khi tải mã tương quan.';PAIR.version++;return}
+    if(!agg.length||PAIR.loading)return;if(!CT?.ready||!CT.acc){PAIR.request=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();PAIR.at=Date.now();PAIR.error='SSMT cần kết nối Quantower L1 trước khi tải mã tương quan.';PAIR.version++;return}
     const want=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();if(!want){PAIR.request='';PAIR.at=Date.now();PAIR.error='Không tìm được pair tự động cho '+C.sym+'; chuyển Pair mode = Manual.';PAIR.version++;return}
-    const sym=ctFind(want);if(!sym){PAIR.request=want;PAIR.symbol=want;PAIR.at=Date.now();PAIR.data=[];PAIR.error='Broker không có mã đối chiếu '+want+'. Hãy nhập đúng symbolName trong cTrader.';PAIR.version++;return}
+    const sym=ctFind(want);if(!sym){PAIR.request=want;PAIR.symbol=want;PAIR.at=Date.now();PAIR.data=[];PAIR.error='Broker không có mã đối chiếu '+want+'. Hãy nhập đúng symbolName trong Quantower L1.';PAIR.version++;return}
     const from=Math.floor(s2u(agg[0].st))-60,to=Math.floor(Date.now()/1000)+60;
     if(PAIR.request===want&&PAIR.symbol===sym.symbolName&&PAIR.from<=from&&Date.now()-PAIR.at<300000)return;
     PAIR.loading=true;PAIR.error='';PAIR.symbol=sym.symbolName;PAIR.request=want;PAIR.version++;
@@ -378,7 +378,7 @@
   window.drawMarketModelIndicators=(w,h)=>{
     if(!Array.isArray(ACT)||!$bars().length)return;
     for(const k of KEY){const a=active(k);if(!a)continue;try{
-      if(k==='ssmtPlus'){const wanted=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();if(!PAIR.loading&&(PAIR.request!==wanted||Date.now()-PAIR.at>300000|| (PAIR.data.length&&PAIR.from>s2u(agg[0].st))||(CT?.ready&&!PAIR.data.length&&PAIR.error.includes('cTrader'))))loadPair(a).catch(e=>{PAIR.error=String(e.message||e);PAIR.loading=false;PAIR.version++});const d=cacheGet(a,calcSSMT);drawSSMT(a,d)}
+      if(k==='ssmtPlus'){const wanted=str(a,'pairMode','Auto')==='Manual'?str(a,'pairSymbol','US500'):autoPairName();if(!PAIR.loading&&(PAIR.request!==wanted||Date.now()-PAIR.at>300000|| (PAIR.data.length&&PAIR.from>s2u(agg[0].st))||(CT?.ready&&!PAIR.data.length&&PAIR.error.includes('Quantower L1'))))loadPair(a).catch(e=>{PAIR.error=String(e.message||e);PAIR.loading=false;PAIR.version++});const d=cacheGet(a,calcSSMT);drawSSMT(a,d)}
       else if(k==='crtSoup')drawCRT(a,cacheGet(a,calcCRT));
       else if(k==='sdRangePlus')drawSD(a,cacheGet(a,calcSD),w);
       else if(k==='wyckoffPlus')drawWyckoff(a,cacheGet(a,calcWyckoff));

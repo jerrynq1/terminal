@@ -1,8 +1,5 @@
 /* ===== Orderflow: DOM / MBO (indicator "dom") =====
-   Dữ liệu: cTrader Open API có kênh DEPTH (SubscribeDepthQuotes 2156 -> DepthEvent 2155). Mỗi báo giá trong sổ lệnh có một ID riêng + size, sự kiện chỉ gửi phần
-   THÊM/ĐỔI (newQuotes) và phần XOÁ (deletedQuotes). Vì có ID từng lệnh nên giữ được cấu trúc "market by order" (MBO): biết mỗi mức giá gồm những lệnh nào, lệnh nào
-   mới đặt, lệnh nào vừa bị rút/đổi. Lưu ý: với forex/CFD đây là thanh khoản tổng hợp do broker/nhà cung cấp báo, không phải sổ lệnh sàn tập trung như CME.
-   Size trong giao thức tính theo 1/100 đơn vị: lot = size / lotSize, đơn vị (oz, EUR...) = size / 100.
+   Quantower L1 chỉ cung cấp Last Trades và Best Bid/Ask. Không có full depth, MBO hoặc queue position; DOM panel được giữ trong source để tương thích giao diện nhưng không hoạt động với L1.
    Hiển thị:
    1) Bảng DOM bên phải chart (Bid | Giá | Ask | VP), canvas riêng, cuộn bằng bánh xe, nhấp đúp = căn giữa lại.
    2) Histogram thanh khoản ở mép phải vùng vẽ, thẳng hàng với trục giá, tách từng lệnh (MBO), tô nổi các mức "thanh khoản mạnh" (vượt trung bình + k·độ lệch chuẩn)
@@ -78,25 +75,8 @@ async function domUnsub(){
   const id=DOM.sub,ep=DOM.epoch;DOM.sub=0;domReset();
   if(id&&ep===CT.epoch&&CT.ready)try{await ctSend(2158,{ctidTraderAccountId:CT.acc,symbolId:[id]},8000)}catch{}
 }
-async function domSync(){
-  const a=domOn();
-  if(!a||!ctReady()){if(DOM.sub&&!a)domUnsub();return}
-  const id=CT.sym.id;
-  if(DOM.sub===id&&DOM.epoch===CT.epoch)return;
-  if(DOM.busy||Date.now()<DOM.retry)return;
-  DOM.busy=true;const g=CT.gen;
-  try{
-    if(DOM.sub&&DOM.epoch===CT.epoch&&DOM.sub!==id)try{await ctSend(2158,{ctidTraderAccountId:CT.acc,symbolId:[DOM.sub]},8000)}catch{}
-    domReset();DOM.sub=id;DOM.epoch=CT.epoch;
-    await ctSend(2156,{ctidTraderAccountId:CT.acc,symbolId:[id]},15000).catch(e=>{if(!/ALREADY/i.test(e.message))throw e});
-  }catch(e){
-    if(g===CT.gen){DOM.sub=0;DOM.err=/NOT_SUPPORTED|NO_DEPTH|INVALID|SYMBOL/i.test(e.message)?"Broker không cung cấp depth cho mã này ("+e.message+")":"Không đăng ký được depth: "+why(e);DOM.retry=Date.now()+8000;DOM.v++}
-  }finally{DOM.busy=false}
-}
+async function domSync(){DOM.err='DOM/L2 is unavailable: this terminal receives Quantower L1 only (Best Bid/Ask + trades).';DOM.v++;}
 
-/* ===== vẽ ===== */
-const domUnit=Q=>Q.unit==="lot"?(CT.sym&&CT.sym.lotSize>0?CT.sym.lotSize:100):Q.unit==="unit"?100:1;
-const domUnitName=Q=>Q.unit==="lot"?"lot":Q.unit==="unit"?"đv":"raw";
 function domStep(Q){
   const tick=Math.pow(10,-PDIG());let s=+Q.step;
   if(!(s>0)){const sp=CT.ask>0&&CT.bid>0?(CT.ask-CT.bid)/1e5:0;s=domNice(Math.max(tick,sp/2))}
@@ -144,7 +124,7 @@ function domPaint(a){
   DOMUI.s.textContent=lv.nb+"B/"+lv.na+"A lệnh · Σ "+domFm(lv.sb)+" / "+domFm(lv.sa)+" · "+(imb>0?"+":"")+imb+"%";
   if(!lv.arr.length){
     g.fillStyle=tx;g.globalAlpha=.8;g.font="12px system-ui,sans-serif";g.textAlign="center";
-    const msg=DOM.err||(DOM.sub?"Đang chờ dữ liệu depth từ cTrader…":"Chưa đăng ký depth");
+    const msg=DOM.err||(DOM.sub?"Đang chờ dữ liệu depth từ Quantower L1…":"Chưa đăng ký depth");
     const words=msg.match(/.{1,26}(\s|$)/g)||[msg];words.forEach((w,i)=>g.fillText(w.trim(),W/2,H/2-8+i*16));g.globalAlpha=1;return;
   }
   const rh=Math.max(12,Math.round(+Q.rh||18)),N=Math.max(5,Math.floor(H/rh)),mid=CT.bid>0&&CT.ask>0?(CT.bid+CT.ask)/2:(lv.arr[0].p+lv.arr[lv.arr.length-1].p)/2;

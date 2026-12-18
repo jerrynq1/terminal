@@ -3,10 +3,10 @@
    and draws in its own PRICE x TIME table; it never changes candle series,
    price/time scales, chart data, replay state, or drawing objects.
 
-   Source basis: CBOT Market Profile Study Guide (1996). Where only cTrader
+   Source basis: CBOT Market Profile Study Guide (1996). Where only Quantower L1
    M1 OHLC is available, each minute's High-Low is used as an approximate
    traded range. Footprint price rows are preferred when available outside
-   Replay. cTrader tick volume is a quote-count proxy, not exchange volume.
+   Replay. Quantower L1 tick volume is a quote-count proxy, not exchange volume.
 */
 const TPO_STORE_KEY="tp_tpo_v1",TPO_SCALE=1e5;
 const TPO_DEFAULTS={
@@ -290,7 +290,7 @@ function tpoRenderStandalone(force=false){
   if(!P||!P.totalTpo){
     tpoClearStandaloneCanvases();
     if(title)title.textContent="Market Profile · TPO";if(meta)meta.textContent="Chưa có dữ liệu trong phiên đang chọn.";
-    if(stats)stats.innerHTML=tpoStatsMarkup(null);if(empty){empty.hidden=false;if(emptyText)emptyText.textContent=(!m1||!m1.length)?"Đang chờ dữ liệu M1 từ cTrader. Hãy kết nối tài khoản và mở Chart để tải lịch sử.":"Không tìm thấy nến M1 trong khoảng phiên này. Hãy thử chọn Phiên hiện tại hoặc thay đổi giờ bắt đầu / độ dài phiên."}
+    if(stats)stats.innerHTML=tpoStatsMarkup(null);if(empty){empty.hidden=false;if(emptyText)emptyText.textContent=(!m1||!m1.length)?"Đang chờ dữ liệu M1 từ Quantower L1. Hãy kết nối tài khoản và mở Chart để tải lịch sử.":"Không tìm thấy nến M1 trong khoảng phiên này. Hãy thử chọn Phiên hiện tại hoặc thay đổi giờ bắt đầu / độ dài phiên."}
     if(feed){feed.textContent="Chưa có dữ liệu";feed.classList.add("is-empty")};if(foot)foot.textContent="TPO chưa được dựng vì thiếu dữ liệu trong khoảng thời gian đã chọn.";return null;
   }
   const o=TPO.options,isDark=document.documentElement.dataset.theme==="dark";
@@ -299,7 +299,7 @@ function tpoRenderStandalone(force=false){
   if(stats)stats.innerHTML=tpoStatsMarkup(P);if(empty)empty.hidden=true;
   if(feed){feed.textContent=P.tickMinutes?`Footprint ${Math.round(P.coverage*100)}%`:`M1 OHLC · ước lượng`;feed.classList.toggle("is-empty",!P.tickMinutes)}
   const mode=P.valueModeUsed==="tpo"?(o.valueMode!=="tpo"?"TPO count · fallback":"TPO count"):P.valueModeUsed==="quote"?"Bid/Ask quote-event proxy":"M1 tick-volume proxy";
-  if(foot)foot.textContent=`${P.source} · ${P.totalMinutes} phút M1 · ${P.totalTpo} TPO · ${mode}; VA: ${P.valueAreaMethod}. CFD/cTrader không phải dữ liệu giao dịch futures tập trung.`;
+  if(foot)foot.textContent=`${P.source} · ${P.totalMinutes} phút M1 · ${P.totalTpo} TPO · ${mode}; VA: ${P.valueAreaMethod}. Nguồn NQ Quantower L1 là trade prints futures; dữ liệu chỉ có từ lúc collector bắt đầu ghi nhận.`;
   const hdr=$("tpoHeaderScroll"),grid=$("tpoGridScroll"),body=$("tpoBodyScroll");if(!hdr||!grid||!body)return P;
   const oldX=grid.scrollLeft,oldY=body.scrollTop,rowH=18,countW=o.showCounts?68:0,axisW=82;
   const viewWidth=document.getElementById("v-tpo")?.clientWidth||window.innerWidth;
@@ -336,7 +336,7 @@ function tpoBuildSettings(){
       ${tpoCheck("showValueArea","Tô vùng Value Area",o.showValueArea)}${tpoCheck("showIB","Hiện Initial Balance",o.showIB)}${tpoCheck("showSinglePrints","Đánh dấu Single Prints",o.showSinglePrints)}${tpoCheck("showCounts","Hiện số TPO và histogram",o.showCounts)}${tpoCheck("showDayType","Phân loại Normal / Normal Variation / Trend / Neutral",o.showDayType)}${tpoCheck("showFairPrice","Hiện Fair Price / Imbalance",o.showFairPrice)}${tpoCheck("showRangeExtension","Tô Range Extension trên / dưới IB",o.showRangeExtension)}${tpoCheck("showPioneerRange","Đánh dấu Pioneer Range",o.showPioneerRange)}${tpoCheck("showPriceLabels","Hiện nhãn giá",o.showPriceLabels)}
     </div></section>
     <div class="tpo-settings-actions"><button class="btn ghost sm" type="button" data-tpo-action="reset">Khôi phục mặc định</button><span>Thiết lập được lưu tự động trên thiết bị này.</span></div>
-    <p class="tpo-source-note">Nguyên tắc theo CBOT: bracket cơ bản 30 phút; IB thường dùng 60 phút trong ví dụ CBOT; Value Area TPO được tính từ POC mở rộng dần tới tỷ lệ đã chọn. Fair Price là mức có nhiều bracket nhất trong Value Area; double prints phía trên/dưới được dùng để quan sát imbalance. Khi chỉ có M1 OHLC, vùng High–Low được dùng làm khoảng giá xấp xỉ. Tick volume cTrader là proxy, không phải volume hợp đồng futures. Bật TPO Chart sẽ dùng chung bộ tải tick của Footprint, giới hạn lịch sử theo vùng chart và tối đa 3 ngày; Replay chỉ dùng M1 để không đọc dữ liệu tương lai.</p>
+    <p class="tpo-source-note">Nguyên tắc theo CBOT: bracket cơ bản 30 phút; IB thường dùng 60 phút trong ví dụ CBOT; Value Area TPO được tính từ POC mở rộng dần tới tỷ lệ đã chọn. Fair Price là mức có nhiều bracket nhất trong Value Area; double prints phía trên/dưới được dùng để quan sát imbalance. Khi chỉ có M1 OHLC, vùng High–Low được dùng làm khoảng giá xấp xỉ. Tick volume Quantower L1 trade size là volume giao dịch từ từng print NQ. Bật TPO Chart sẽ dùng chung bộ tải tick của Footprint, giới hạn lịch sử theo vùng chart và tối đa 3 ngày; Replay chỉ dùng M1 để không đọc dữ liệu tương lai.</p>
   </div></details>`;tpoSyncControls();
 }
 function tpoSyncControls(){

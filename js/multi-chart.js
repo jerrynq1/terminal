@@ -1,6 +1,6 @@
 /* QUANT TERMINAL · Multi-chart workspace
    Split layouts use independent Lightweight Charts instances. Secondary panels
-   request their own M1 history from the already-authenticated cTrader session. */
+   request their own M1 history from the already-authenticated Quantower L1 session. */
 (() => {
   "use strict";
   const STORE = "qt_multichart_v1";
@@ -41,18 +41,18 @@
     tfs.sort((a,b) => +a[1] - +b[1]);
     return `<div class="qt-secondary-head">
       <span class="qt-secondary-tag">CHART ${i + 2}</span>
-      <select class="qt-secondary-symbol" data-qt-symbol="${i}" aria-label="Symbol chart ${i + 2}"><option value="">cTrader offline</option></select>
+      <select class="qt-secondary-symbol" data-qt-symbol="${i}" aria-label="Symbol chart ${i + 2}"><option value="">Quantower L1 offline</option></select>
       <select class="qt-secondary-tf" data-qt-tf="${i}" aria-label="Timeframe chart ${i + 2}" title="Timeframe" style="flex:0 0 100px;width:100px;min-width:100px;max-width:100px;box-sizing:border-box">
         ${tfs.map(([n,v]) => `<option value="${v}"${+tf===+v?" selected":""}>${esc(n)}</option>`).join("")}
-      </select><span class="qt-secondary-status">Waiting for cTrader</span>
-    </div><div class="qt-secondary-chart is-loading" data-message="Connect cTrader in Settings to load this chart"></div><div class="qt-secondary-panes"></div>`;
+      </select><span class="qt-secondary-status">Waiting for Quantower L1</span>
+    </div><div class="qt-secondary-chart is-loading" data-message="Connect Quantower L1 in Settings to load this chart"></div><div class="qt-secondary-panes"></div>`;
   }
   function populateSymbolSelect(p, preferred) {
     const select = p.head.querySelector("[data-qt-symbol]");
     if (!select) return;
     const list = Array.isArray(CT.symbols) ? CT.symbols : [];
     if (!CT.ready || !list.length) {
-      select.innerHTML = `<option value="">cTrader offline</option>`;
+      select.innerHTML = `<option value="">Quantower L1 offline</option>`;
       select.disabled = true;
       return;
     }
@@ -131,7 +131,7 @@
   }
   async function loadPanel(p, reason = "") {
     if (!p || !p.chart) return;
-    if (!CT.ready || !CT.acc) { p.chartEl.classList.add("is-loading"); p.chartEl.dataset.message = "Connect cTrader in Settings to load this chart"; formatStatus(p, "Not connected"); return; }
+    if (!CT.ready || !CT.acc) { p.chartEl.classList.add("is-loading"); p.chartEl.dataset.message = "Connect Quantower L1 in Settings to load this chart"; formatStatus(p, "Not connected"); return; }
     const name = p.cfg.symbol || currentSymbolName(p.symbolId) || CT.sym?.name || C.sym;
     const record = symbolRecord(name);
     if (!record) { p.chartEl.classList.add("is-loading"); p.chartEl.dataset.message = `Symbol ${name} is not available on this broker`; formatStatus(p, "Symbol unavailable"); return; }
@@ -449,7 +449,7 @@
   document.addEventListener("pointerdown", e => { const p=$m("qtLayoutPopover"),b=$m("qtLayoutBtn"); if(p&&!p.hidden&&!p.contains(e.target)&&!b?.contains(e.target))hidePopover(); }, true);
   document.addEventListener("keydown", e => { if(e.key==="Escape")hidePopover(); });
   window.addEventListener("resize", () => { const p=$m("qtLayoutPopover"); if(p&&!p.hidden)positionPopover(); });
-  window.addEventListener("ctrader:symbols", populateAllSymbols);
+  window.addEventListener("Quantower L1:symbols", populateAllSymbols);
   window.addEventListener("qt:timeframeschange", refreshPanelTimeframes);
   // Main chart events call these hooks when symbol or timeframe changes.
   window.qtMultiChartPrimarySymbolChange = syncPrimarySymbol;

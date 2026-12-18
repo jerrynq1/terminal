@@ -1,6 +1,6 @@
 # Options Intelligence — Full Structure
 
-This module is an independent chart overlay for the Quant Terminal cTrader project.
+This module is an independent chart overlay for the Quant Terminal Quantower L1 project.
 It reads QQQ data from `https://api.gexadecimal.dev` and maps QQQ option strikes onto
 the active NAS100 chart using the live ratio `NAS100 / QQQ`.
 
@@ -39,7 +39,7 @@ Zones are translucent chart overlays; price levels are Lightweight Charts price 
 
 - JavaScript syntax check (`node --check`) passed.
 - ZIP archive integrity check passed.
-- Live API/browser rendering has not been verified in the user's cTrader environment.
+- Live API/browser rendering has not been verified in the user's Quantower L1 environment.
 
 ## Build OI-2026.12.18-r3 (Phase 1 fixes)
 

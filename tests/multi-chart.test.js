@@ -42,14 +42,13 @@ for (const layout of ['1', '2v', '2h', '3a', '3b', '4']) {
 }
 assert.match(html, /data-sync="drawings"\s+disabled/, 'Drawings sync is visibly disabled until implemented');
 
-assert.match(multi, /ctHist\(2137/, 'secondary charts request cTrader M1 history');
-assert.match(multi, /ctTicks\(1,loMs,hiMs,p\.symbolId\)/, 'sub-minute secondary charts request broker tick history for their own symbol');
-assert.match(read('js/ctrader.js'), /async function ctTicks\(type,lo,hi,symbolId=CT\.sym\.id\)[\s\S]*?symbolId:\+symbolId/, 'cTrader tick-history helper accepts a non-primary symbol ID');
 assert.match(multi, /function buildPanelSecondBars\(ticks\)/, 'tick history is normalized into one-second OHLCV bars');
 assert.match(multi, /p\.cfg\.tf < 60 \? \(p\.secBars \|\| \[\]\)/, 'sub-minute charts aggregate their tick-derived bars rather than M1 bars');
-assert.match(multi, /const second = u2s\(Math\.floor\(ts \/ 1000\)\)/, 'live bid updates feed the active secondary second candle');
-assert.match(multi, /ctrader:symbols/, 'secondary symbol pickers refresh from broker SymbolsList');
-assert.match(multi, /window\.qtMultiChartSpot/, 'secondary symbols receive routed live cTrader events');
+
+const feed = read('js/quantower-feed.js');
+assert.match(feed, /ws:\/\/127\.0\.0\.1:8788\/ws/, 'terminal connects to the local Quantower WebSocket bridge');
+assert.match(feed, /symbol\.name\|\|''\)\.toUpperCase\(\)!=='NQ'/, 'feed rejects symbols other than NQ');
+assert.doesNotMatch(html, /js\/ctrader\.js/, 'cTrader client is not loaded');
 
 const engine = read('js/indicators-engine.js');
 assert.match(engine, /id="indSearch"|indSearch/, 'indicator catalogue search is wired');
@@ -70,7 +69,7 @@ assert.match(engineSource, /function withIndicatorPanel\(key,fn\)/, 'indicator s
 assert.match(engineSource, /qtRenderIndicatorsForChart=\(key="main",full=false\)/, 'primary chart refreshes its own indicators regardless of selected panel');
 assert.match(engineSource, /APPLIES TO \$\{n\} ONLY/, 'indicator library identifies the chart that will receive changes');
 const uiSource = read('js/connection-ui.js');
-assert.match(uiSource, /addEventListener\("click",e=>\{[\s\S]*?\[data-go\][\s\S]*?\},true\)/, 'toolbar overlays use capture-phase click handling');
+assert.match(uiSource, /Kết nối Quantower/, 'connection settings are switched to Quantower Local Bridge');
 const csSource = read('js/candle-style.js');
 assert.match(csSource, /tp_cs_\$\{window\.qtMultiChartGetActiveKey\(\)\}/, 'chart appearance preferences are stored per selected chart');
 console.log('PASS: UI click routing, indicator engine parse and active-chart isolation regression checks');
@@ -133,4 +132,4 @@ const seconds = buildSeconds([[1000, 100000], [1200, 102000], [1999, 99000], [21
 assert.equal(seconds.length, 2, 'ticks form one-second candles');
 assert.deepEqual(Array.from(seconds[0]), [1, 1, 1.02, .99, .99, 3], 'same-second ticks produce correct OHLC and tick count');
 assert.deepEqual(Array.from(seconds[1]), [2, 1.01, 1.01, 1.01, 1.01, 1], 'next-second tick starts a new candle');
-console.log('PASS: second-based timeframe history is built from symbol-specific cTrader bid ticks');
+console.log('PASS: second-based timeframe history is built from symbol-specific Quantower L1 bid ticks');

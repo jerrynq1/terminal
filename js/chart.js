@@ -13,7 +13,7 @@ let vs=chart.addHistogramSeries({priceFormat:{type:"volume"},priceScaleId:"vol"}
    Trước đây series nến không đặt priceFormat nên lightweight-charts dùng mặc định 2 số lẻ (minMove 0.01): vàng (2 số lẻ) hiện đúng nhưng EURUSD/GBPUSD (5 số lẻ) bị làm tròn thành 1.34.
    Giờ: lấy số lẻ (digits) broker báo cho mã đang xem (CT.sym.digits). Nếu chưa có thì suy ra từ chính dữ liệu giá (số lẻ nhiều nhất của các nến gần nhất). */
 function PDIG(){
-  const d=typeof CT!=="undefined"&&CT.sym?+CT.sym.digits:NaN;
+  const d=2;
   if(Number.isInteger(d)&&d>=0&&d<=10)return d;
   let m=0;for(let i=agg.length-1,k=0;i>=0&&k<60;i--,k++){const x=agg[i];for(const v of[x.open,x.high,x.low,x.close]){const s=String(+(+v).toFixed(8)),p=s.indexOf(".");if(p>=0&&s.length-p-1>m)m=s.length-p-1}}
   return Math.max(2,Math.min(8,m))}
@@ -65,10 +65,10 @@ async function loadM1(keep){
   const now=Math.floor(Date.now()/1000)+120;
   let acc=[];
   try{
-    status("Đang kết nối cTrader…");
-    try{await ctEnsure()}catch(e){if(g===gen)status("cTrader: "+why(e),"bad");return}
+    status("Đang kết nối Quantower L1…");
+    try{await ctEnsure()}catch(e){if(g===gen)status("Quantower: "+why(e),"bad");return}
     if(g!==gen)return;
-    status("Đang tải M1…");
+    status("Đang chờ trade prints NQ từ Quantower…");
     let top=now,empty=0;                                   // cuối tuần/ngày lễ có thể trống: lùi dần tới khi có nến
     for(;;){
       const lo=top-m1Span,bars=await ctBars(lo,top);
@@ -79,7 +79,7 @@ async function loadM1(keep){
       if(empty>=M1_GIVEUP){m1NoMore=true;break}
     }
     if(!acc.length&&kp){m1Old=kp.old;m1Span=kp.span;m1NoMore=kp.nm;m1Empty=kp.em;status("Chưa tải lại được nến mới, giữ nguyên dữ liệu đã tải","bad");return}
-    if(!acc.length){m1=[];rebuild(true);symReset();status("Chưa có nến cho "+C.sym+" (kiểm tra tên mã đúng với broker, hoặc thị trường chưa có dữ liệu)","bad");return}
+    if(!acc.length){m1=[];rebuild(true);symReset();status("Đã kết nối Quantower · đang chờ giao dịch NQ đầu tiên…","ok");return}
     m1Span=Math.min(m1Span*2,M1_MAXSPAN);
     if(kp&&kp.m1[kp.m1.length-1][0]>=acc[0][0]-600){      // nối phần lịch sử cũ (không hở) với đợt vừa tải
       let i=0;while(i<kp.m1.length&&kp.m1[i][0]<acc[0][0])i++;
@@ -93,7 +93,7 @@ async function loadM1(keep){
       for(const x of bars){const l=m1[m1.length-1];if(x[0]===l[0])m1[m1.length-1]=x;else if(x[0]>l[0]){m1.push(x);add++}}
       if(add)rebuild(false);
     }catch(e){}
-    status(m1.length+" nến M1 · cTrader","ok");
+    status(m1.length+" nến M1 · Quantower NQ","ok");
   }catch(e){status((acc.length?"Tải dở dang ("+m1.length+" nến) · lỗi: ":"Lỗi tải: ")+why(e),"bad")}
   finally{if(g===gen){loading=false;CHW.loadAt=0;if(m1.length)fillLeft()}}
 }
@@ -114,7 +114,7 @@ async function fillLeft(){
       if(bars.length){m1Empty=0;prependM1(bars)}
       else{m1Empty+=top-lo;if(m1Empty>=M1_GIVEUP){m1NoMore=true;break}}
     }
-    status(m1.length+" nến M1 · cTrader"+(m1NoMore?" · đã tới đầu lịch sử":""),"ok");
+    status(m1.length+" nến M1 · Quantower NQ"+(m1NoMore?" · đã tới đầu lịch sử":""),"ok");
   }catch(e){fillRetry=Date.now()+5000;status("Lỗi tải thêm nến cũ: "+why(e),"bad")}
   finally{if(g===gen)fillBusy=false}
 }
@@ -182,7 +182,7 @@ async function catchUp(){
   finally{cuBusy=false}
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(catchUp,300)});
-/* Mỗi 250ms: lấy giá + nến live + footprint live mà ctrader.js đã nhận qua WebSocket (cTrader tự đẩy, không cần hỏi server). */
+/* Mỗi 250ms: áp dụng quote và trade prints do Quantower L1 bridge đẩy qua WebSocket. */
 function poll(){
   if(document.hidden||!ctReady())return;
   try{
@@ -212,7 +212,7 @@ function chartWatch(){
   if(loading&&CHW.loadAt&&n-CHW.loadAt>CHW.loadMax){CHW.loadAt=0;loading=false;chErr("loading","kẹt quá "+Math.round(CHW.loadMax/1e3)+"s, tải lại");loadM1(true);return}
   if(loading||!baseArr().length)return;
   const lag=CT.dirtyAt>CHW.applied&&n-CT.dirtyAt<3000?n-CHW.applied:0;
-  if(lag<CHW.stale){if(CHW.lvl){CHW.lvl=0;status(baseArr().length+(SUB()?" nến 1 giây · tick":" nến M1 · cTrader"),"ok")}return}
+  if(lag<CHW.stale){if(CHW.lvl){CHW.lvl=0;status(baseArr().length+(SUB()?" nến 1 giây · tick":" nến M1 · Quantower NQ"),"ok")}return}
   if(lag>=CHW.reload&&CHW.lvl<3){CHW.lvl=3;CHW.applied=n;status("Chart đứng, đang tải lại (giữ dữ liệu đã tải)…","bad");loadM1(true);return}
   if(lag>=CHW.mid&&CHW.lvl<2){CHW.lvl=2;status("Chart chậm cập nhật, đang bù nến…","bad");catchUp();return}
   if(CHW.lvl<1){CHW.lvl=1;status("Chart chậm cập nhật, đang khôi phục…","bad");rebuild(false);CT.barDirty=true}
@@ -277,7 +277,7 @@ $("sym").value=C.sym;
 /* đổi mã: xem symbols.js (ô chọn mã tuỳ biến) */
 
 /* ================= KHUNG GIÂY (< 60 giây) =================
-   cTrader chỉ có nến từ M1 trở lên, nên khung giây được dựng từ TICK bid (giống nến M1 của cTrader cũng tính theo bid):
+   Quantower L1 chỉ có nến từ M1 trở lên, nên khung giây được dựng từ TICK bid (giống nến M1 của Quantower L1 cũng tính theo bid):
    - lịch sử: GetTickData (ctTicks) gom thành nến 1 giây vào sb = [giờ server, o, h, l, c, số tick], rồi rebuild() gom tiếp theo khung đang chọn (5s, 15s, 30s...);
    - live: mỗi báo giá bid (ctSpot -> sbLive) cập nhật nến 1 giây cuối, poll() áp lên chart.
    Volume = số lần bid đổi giá (tick volume). Tick tải THEO NHU CẦU như M1: lần đầu 30 phút gần nhất, kéo chart sang trái thì tải thêm (tối đa 24 giờ). */
@@ -308,12 +308,12 @@ function sbLive(ts,bid){   // ctSpot gọi cho mỗi báo giá có bid
   if(!SB.ready){if(SB.q.length<100000)SB.q.push([ts,bid]);return}   // đang tải lịch sử: giữ lại, phát lại sau để không hở
   sbPush(ts,bid/1e5);
 }
-const sbStatus=()=>status(sb.length+" nến 1 giây · tick cTrader"+(sbNoMore?" · đã tới giới hạn lịch sử":""),"ok");
+const sbStatus=()=>status(sb.length+" nến 1 giây · tick Quantower L1"+(sbNoMore?" · đã tới giới hạn lịch sử":""),"ok");
 async function loadSub(){
   const g=++gen;loading=true;CHW.loadAt=Date.now();fillBusy=false;sbNoMore=false;sbEmpty=0;sbSpan=3600e3;fillRetry=0;SB.ready=false;SB.q=[];SB.dirty=false;
   try{
-    status("Đang kết nối cTrader…");
-    try{await ctEnsure()}catch(e){if(g===gen)status("cTrader: "+why(e),"bad");return}
+    status("Đang kết nối Quantower L1…");
+    try{await ctEnsure()}catch(e){if(g===gen)status("Quantower: "+why(e),"bad");return}
     if(g!==gen)return;
     status("Đang tải tick…");
     const hi=Date.now();let top=hi,span=SB_FIRST,T=[],miss=0;

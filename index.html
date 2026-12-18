@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>QUANT TERMINAL // CYBER · cTrader</title>
+<title>QUANT TERMINAL // CYBER · QUANTOWER L1</title>
 <link rel="icon" type="image/png" href="img/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Unbounded:wght@800&family=Sora:wght@500;700;800&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
@@ -86,7 +86,7 @@
     <div class="tpo-table">
       <div class="tpo-table-head"><div class="tpo-axis-head">PRICE</div><div id="tpoHeaderScroll" class="tpo-header-scroll"><canvas id="tpoHeaderCanvas"></canvas></div></div>
       <div id="tpoBodyScroll" class="tpo-body-scroll"><div class="tpo-table-body"><canvas id="tpoAxisCanvas" class="tpo-axis-canvas"></canvas><div id="tpoGridScroll" class="tpo-grid-scroll"><canvas id="tpoGridCanvas"></canvas></div></div></div>
-      <div id="tpoEmpty" class="tpo-empty" hidden><b>Chưa có dữ liệu TPO</b><span id="tpoEmptyText">Kết nối cTrader và tải dữ liệu M1 để dựng Market Profile.</span><button class="btn ghost sm" type="button" data-tpo-action="go-chart">Mở Chart</button></div>
+      <div id="tpoEmpty" class="tpo-empty" hidden><b>Chưa có dữ liệu TPO</b><span id="tpoEmptyText">Bật Quantower L1 Bridge và thu thập dữ liệu NQ để dựng Market Profile.</span><button class="btn ghost sm" type="button" data-tpo-action="go-chart">Mở Chart</button></div>
     </div>
     <div class="tpo-profile-foot" id="tpoProfileFoot">Nguồn dữ liệu sẽ hiển thị tại đây.</div>
   </div>
@@ -315,7 +315,7 @@
     </div>
     <div class="ql-roadmap"><b>Research roadmap chưa triển khai trong bản này:</b> VAR/VECM · Cointegration/Johansen · Granger Causality · Bootstrap/Monte Carlo · Regime Detection nâng cao. Các mục này cần engine, test và tài liệu riêng; không được xem là đã có chỉ vì roadmap hiển thị.</div>
   </div>
-  <div class="ql-footnote"><b>Phạm vi bản cập nhật:</b> Phase 1–4 gồm thống kê, returns, rolling/realized volatility, OLS, ACF/PACF, ADF/PP, AR/MA/ARMA/ARIMA, walk-forward và ARCH/GARCH-family conditional volatility. Phase 4 sử dụng constant-mean conditional likelihood với Gaussian QMLE hoặc standardized Student-t và Nelder–Mead; cần benchmark độc lập trước ứng dụng giao dịch. Chưa có VAR/VECM, Cointegration, Granger hoặc backend/database. TickVolume cTrader là tick-volume/quote proxy, không phải khối lượng Futures tập trung.</div>
+  <div class="ql-footnote"><b>Phạm vi bản cập nhật:</b> Phase 1–4 gồm thống kê, returns, rolling/realized volatility, OLS, ACF/PACF, ADF/PP, AR/MA/ARMA/ARIMA, walk-forward và ARCH/GARCH-family conditional volatility. Phase 4 sử dụng constant-mean conditional likelihood với Gaussian QMLE hoặc standardized Student-t và Nelder–Mead; cần benchmark độc lập trước ứng dụng giao dịch. Chưa có VAR/VECM, Cointegration, Granger hoặc backend/database. TickVolume Quantower L1 là trade volume từ NQ prints, không phải khối lượng Futures tập trung.</div>
 </section>
 
 <section class="view" id="v-stats">
@@ -325,14 +325,14 @@
   </div>
   <div class="card ms-source-card">
     <div class="ms-source-grid">
-      <label>SYMBOL BROKER<select id="msSymbol"><option value="">Đang tìm NQ / NAS100…</option></select><small>Ưu tiên NAS100; tự chọn tên thực tế do broker cTrader cung cấp.</small></label>
+      <label>SYMBOL BROKER<select id="msSymbol"><option value="">Đang tìm NQ / NAS100…</option></select><small>Ưu tiên NAS100; tự chọn tên thực tế do broker Quantower L1 cung cấp.</small></label>
       <label>SESSION<select id="msMode"><option value="RTH">RTH · 09:30–16:00 New York</option><option value="ETH">ETH · 18:00–17:00 New York</option></select><small>ETH dùng khung Globex tham chiếu, có nghỉ 17:00–18:00 ET.</small></label>
       <label>ĐỘ PHỦ TỐI THIỂU<select id="msCoverage"><option value="0.4">40% · dữ liệu rộng</option><option value="0.5">50%</option><option value="0.55" selected>55% · mặc định</option><option value="0.65">65%</option><option value="0.75">75% · chặt</option><option value="0.85">85%</option></select><small>Phiên thiếu nến được loại khỏi thống kê chính.</small></label>
       <div class="ms-actions"><button class="btn" id="msLoad" type="button">↓ Tải / tiếp tục lịch sử M1</button><button class="btn ghost" id="msUseChart" type="button">↙ Nhập M1 đang có trên Chart</button><button class="btn ghost" id="msStop" type="button" hidden>Dừng tải</button><button class="btn ghost" id="msExport" type="button">Xuất CSV</button><button class="btn ghost" id="msDelete" type="button">Xóa cache</button></div>
     </div>
     <div class="ms-progress"><div class="ms-progress-track"><span id="msProgressBar"></span></div><small id="msProgressText">Chưa có tiến trình tải.</small></div>
-    <div id="msStatus" class="ms-status" data-kind="info">Đang chờ kết nối cTrader…</div>
-    <div class="ms-source-note"><b>Nguồn & phạm vi:</b> ưu tiên nhập các nến M1 OHLC đã tải sẵn trên Chart (cùng symbol), sau đó mới tải tiếp lịch sử cũ hơn từ cTrader. Dữ liệu được lưu trên thiết bị bằng IndexedDB. Nếu broker cấp NAS100 CFD thì đây là feed CFD của broker, không phải dữ liệu tập trung CME NQ. <b>Chỉ dùng timestamp + Open / High / Low / Close; không đọc, không tính và không cần Volume.</b></div>
+    <div id="msStatus" class="ms-status" data-kind="info">Đang chờ kết nối Quantower L1…</div>
+    <div class="ms-source-note"><b>Nguồn & phạm vi:</b> ưu tiên nhập các nến M1 OHLC đã tải sẵn trên Chart (cùng symbol), sau đó mới tải tiếp lịch sử cũ hơn từ Quantower L1. Dữ liệu được lưu trên thiết bị bằng IndexedDB. Nếu broker cấp NAS100 CFD thì đây là feed CFD của broker, không phải dữ liệu tập trung CME NQ. <b>Chỉ dùng timestamp + Open / High / Low / Close; không đọc, không tính và không cần Volume.</b></div>
   </div>
   <div id="msOverview" class="ms-overview"></div>
   <div id="msForecast" class="card ms-forecast-card"></div>
@@ -341,7 +341,7 @@
     <div class="ms-detail-top"><div><div class="ms-eyebrow">DRILL-DOWN · YEAR → MONTH → WEEK → DAY → HOUR → MACRO</div><h3>Phân tích phân cấp</h3><p class="msg">Chọn cấp thống kê và bộ lọc để đi sâu từ biến động dài hạn xuống đúng ngày/giờ giao dịch.</p></div>
       <label class="ms-level-select">CẤP PHÂN TÍCH<select id="msLevel"><option value="year">Năm</option><option value="month" selected>Tháng</option><option value="week">Tuần</option><option value="day">Ngày</option><option value="hour">Giờ ET</option><option value="macro">ICT Macro · 20 phút</option></select></label>
     </div>
-    <div id="msDetail"><div class="ms-empty">Kết nối cTrader, chọn mã NAS100/NQ và tải M1 để bắt đầu.</div></div>
+    <div id="msDetail"><div class="ms-empty">Thu thập dữ liệu NQ qua Quantower L1 để bắt đầu.</div></div>
   </div>
   <div class="ms-method-note"><b>Phương pháp thống kê:</b> Range = High − Low của phiên / khung thời gian. “Mạnh” và “Nhẹ” là phân vị 75% / 25% của mẫu lịch sử tương ứng; ADR20 là trung bình range của tối đa 20 phiên trước đó (không nhìn trước dữ liệu). Body/Range đo độ dịch chuyển đóng cửa so với toàn biên. Forecast là xác suất thực nghiệm theo giờ và volatility regime, co rút mẫu nhỏ về mức nền 25%; không phải tín hiệu chắc chắn. Lịch nghỉ, tin tức và thay đổi hợp đồng/điều kiện broker chưa được tự động điều chỉnh.</div>
 </section>
@@ -501,28 +501,19 @@
   </div>
 </section>
 
-<section class="view qt-overlay" id="v-conn" aria-label="Application settings and cTrader connection">
+<section class="view qt-overlay" id="v-conn" aria-label="Quantower Local Bridge connection">
   <div class="qt-overlay-panel qt-connection-panel">
-  <div class="qt-overlay-head"><div><div class="qt-eyebrow">QUANT TERMINAL / SETTINGS</div><h2>Settings <span class="qt-subtitle">· Broker connection</span></h2></div><button class="qt-close" type="button" data-close-overlay="conn" aria-label="Close">×</button></div>
+  <div class="qt-overlay-head"><div><div class="qt-eyebrow">QUANT TERMINAL / SETTINGS</div><h2>Settings <span class="qt-subtitle">· Quantower L1 feed</span></h2></div><button class="qt-close" type="button" data-close-overlay="conn" aria-label="Close">×</button></div>
   <div class="card" id="ctCard">
-    <div class="ct-card-heading"><span class="ct-logo">cT</span><div><h2>cTrader Open API</h2><p class="msg">DIRECT WEBSOCKET CONNECTION · LIVE / DEMO</p></div><span class="ct-state" id="ctSettingsState">NOT CONNECTED</span></div>
-    <p class="msg" style="margin:0 0 6px">Nhập thông tin ứng dụng cTrader Open API của bạn (Client ID, Client Secret lấy ở trang Applications của Spotware; Access Token lấy bằng OAuth cho tài khoản cần dùng). Trình duyệt nối thẳng tới <code>live/demo.ctraderapi.com:5036</code>, không qua worker.</p>
-    <p class="msg" style="margin:0 0 6px">Key được lưu trong localStorage của trình duyệt này, chỉ dùng để test ở máy cá nhân. Đừng đưa bản này lên hosting công khai.</p>
-    <label class="msg" for="cId">Client ID</label>
-    <div class="kv"><input id="cId" autocomplete="off" spellcheck="false"></div>
-    <label class="msg" for="cSec">Client Secret</label>
-    <div class="kv"><input id="cSec" type="password" autocomplete="off" spellcheck="false"><button class="btn ghost" type="button" data-show="cSec">Hiện</button></div>
-    <label class="msg" for="cTok">Access Token</label>
-    <div class="kv"><input id="cTok" type="password" autocomplete="off" spellcheck="false"><button class="btn ghost" type="button" data-show="cTok">Hiện</button></div>
-    <label class="msg" for="cAcc">Account ID hoặc số tài khoản (tuỳ chọn, để trống = tài khoản đầu tiên của token)</label>
-    <div class="kv"><input id="cAcc" autocomplete="off" spellcheck="false" inputmode="numeric"></div>
-    <label class="msg" for="cEnv">Môi trường</label>
-    <div class="kv"><select id="cEnv"><option value="auto">Tự nhận (theo tài khoản)</option><option value="live">Live</option><option value="demo">Demo</option></select></div>
-    <div class="bar" style="margin-top:14px"><button class="btn" id="cSave" type="button">Lưu &amp; kết nối</button><button class="btn ghost" id="cClear" type="button">Xoá key</button><span class="msg" id="cMsg"></span></div>
+    <div class="ct-card-heading"><span class="ct-logo">QT</span><div><h2>Quantower L1 Bridge</h2><p class="msg">LOCAL WEBSOCKET · RITHMIC · NQ ONLY</p></div><span class="ct-state" id="ctSettingsState">NOT CONNECTED</span></div>
+    <p class="msg">Kết nối trực tiếp tới Local Bridge đang chạy trên máy này. Không cần Client ID, Client Secret, Access Token hoặc tài khoản Quantower L1.</p>
+    <p class="msg">Endpoint: <code>ws://127.0.0.1:8788/ws</code></p>
+    <div class="bar" style="margin-top:14px"><button class="btn" id="cSave" type="button">Kết nối Quantower</button><button class="btn ghost" id="cClear" type="button">Ngắt kết nối</button><span class="msg" id="cMsg"></span></div>
+    <div class="msg" id="qtFeedStats" style="margin-top:12px"></div>
   </div>
   <div class="card" id="cacheCard" style="max-width:560px;margin-top:14px">
     <h2>Xoá cache của web</h2>
-    <p class="msg" style="margin:0 0 6px">Dùng khi vừa cập nhật source mà trang vẫn chạy bản cũ (ví dụ chưa thấy thay đổi giao diện mới). Nút này tải lại toàn bộ file của trang (JS, CSS, HTML), xoá Cache Storage và Service Worker rồi tải lại trang. Key cTrader, mã, khung giờ, indicator và các cài đặt khác được giữ nguyên.</p>
+    <p class="msg" style="margin:0 0 6px">Dùng khi vừa cập nhật source mà trang vẫn chạy bản cũ (ví dụ chưa thấy thay đổi giao diện mới). Nút này tải lại toàn bộ file của trang (JS, CSS, HTML), xoá Cache Storage và Service Worker rồi tải lại trang. Cài đặt chart, khung giờ và indicator được giữ nguyên.</p>
     <div class="bar"><button class="btn ghost" id="cacheClr" type="button">Xoá cache &amp; tải lại</button><span class="msg" id="cacheMsg"></span></div>
   </div>
   </div>
@@ -533,7 +524,7 @@
 <script src="js/core.js"></script>
 <script src="js/symbols.js"></script>
 <script src="js/timezone.js"></script>
-<script src="js/ctrader.js"></script>
+<script src="js/quantower-feed.js"></script>
 <script src="js/market-statistics-core.js"></script>
 <script src="js/chart.js"></script>
 <script src="js/options-intelligence.js?v=OI-2026.12.18-r8"></script>

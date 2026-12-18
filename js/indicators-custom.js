@@ -102,20 +102,20 @@ IND.hab={
 };
 
 
-/* ===== DOM / MBO: sổ lệnh (Depth of Market) từ cTrader, bảng bên phải chart + histogram thanh khoản ở mép phải =====
-   Kiểu "of": phần tính + vẽ nằm ở js/orderflow-dom.js. Dữ liệu là kênh depth của cTrader Open API (mỗi báo giá có ID riêng nên tách được từng lệnh). */
+/* ===== DOM / MBO: sổ lệnh (Depth of Market) từ Quantower L1, bảng bên phải chart + histogram thanh khoản ở mép phải =====
+   Kiểu "of": phần tính + vẽ nằm ở js/orderflow-dom.js. Quantower L1 không cung cấp dữ liệu depth/MBO; indicator này không khả dụng trong cấu hình NQ L1 hiện tại. */
 IND.dom={
   n:"DOM / MBO",t:"of",ver:1,
-  d:"Sổ lệnh (Depth of Market) lấy từ kênh depth của cTrader: bảng Bid | Giá | Ask | VP nằm bên phải ngoài chart, và histogram thanh khoản dựng ngay mép phải vùng vẽ, thẳng hàng với trục giá. Mỗi báo giá trong sổ có ID riêng nên tách được từng lệnh (MBO), đếm số lệnh mỗi mức, nháy ô khi lệnh được thêm hoặc rút, và tô nổi các mức thanh khoản mạnh bất thường kèm đường ngang sang trái. Với forex/CFD đây là thanh khoản tổng hợp do broker báo, không phải sổ lệnh sàn tập trung.",
+  d:"Sổ lệnh (Depth of Market) cần nguồn L2/MBO riêng; Quantower L1 hiện tại chỉ có Best Bid/Ask: bảng Bid | Giá | Ask | VP nằm bên phải ngoài chart, và histogram thanh khoản dựng ngay mép phải vùng vẽ, thẳng hàng với trục giá. Mỗi báo giá trong sổ có ID riêng nên tách được từng lệnh (MBO), đếm số lệnh mỗi mức, nháy ô khi lệnh được thêm hoặc rút, và tô nổi các mức thanh khoản mạnh bất thường kèm đường ngang sang trái. Với forex/CFD đây là thanh khoản tổng hợp do broker báo, không phải sổ lệnh sàn tập trung.",
   p:[["panel","Hiện bảng DOM bên phải",true,"b",{g:"Bảng DOM",mn:1}],
      ["pw","Bề rộng bảng (px)",250,"i",{min:150,max:500,on:p=>p.panel}],
      ["rh","Chiều cao hàng (px)",18,"i",{min:12,max:36,on:p=>p.panel}],
      ["step","Gộp giá (0 = tự động)",0,"n",{min:0,step:0.01,tt:"Gộp các lệnh vào hàng giá có bề rộng này. 0 = tự động theo spread hiện tại (làm tròn 1/2/5), không nhỏ hơn bước giá của mã."}],
-     ["unit","Đơn vị size","lot","s",{o:[["lot","Lot"],["unit","Đơn vị hợp đồng (oz, EUR...)"],["raw","Số thô của cTrader (1/100 đơn vị)"]],tt:"Size trong giao thức cTrader tính theo 1/100 đơn vị. Lot = size / lotSize của mã."}],
+     ["unit","Đơn vị size","lot","s",{o:[["lot","Lot"],["unit","Đơn vị hợp đồng (oz, EUR...)"],["raw","Số thô của Quantower L1 (1/100 đơn vị)"]],tt:"Size trong giao thức Quantower L1 tính theo 1/100 đơn vị. Lot = size / lotSize của mã."}],
      ["vp","Cột VP (volume đã khớp theo giá)",true,"b",{on:p=>p.panel,tt:"Volume đã khớp theo giá trong khoảng thời gian bên dưới, lấy từ tick footprint nên bật cột này sẽ tự tải tick (3 ngày gần nhất)."}],
      ["vpm","VP: số phút gần nhất",240,"i",{min:5,max:4320,on:p=>p.panel&&p.vp}],
      ["ord","Hiện số lệnh mỗi mức (×N)",true,"b",{on:p=>p.panel,tt:"Số lệnh riêng lẻ (ID khác nhau) đang nằm ở mức giá đó."}],
-     ["flow","Nháy ô khi lệnh thêm / rút",true,"b",{on:p=>p.panel,tt:"Ô sáng màu Bid/Ask khi size mức đó tăng, màu ngược lại khi giảm trong 1,2 giây gần nhất. Giảm size có thể là rút lệnh hoặc bị khớp, cTrader không phân biệt."}],
+     ["flow","Nháy ô khi lệnh thêm / rút",true,"b",{on:p=>p.panel,tt:"Ô sáng màu Bid/Ask khi size mức đó tăng, màu ngược lại khi giảm trong 1,2 giây gần nhất. Giảm size có thể là rút lệnh hoặc bị khớp, Quantower L1 không phân biệt."}],
      ["edge","Histogram thanh khoản ở mép phải chart",true,"b",{g:"Histogram trên chart",mn:1,tt:"Thanh ngang mỗi mức giá, bám mép phải vùng vẽ: đỏ là Ask phía trên giá, xanh là Bid phía dưới giá."}],
      ["ew","Bề rộng tối đa (% vùng vẽ)",24,"i",{min:5,max:60,on:p=>p.edge}],
      ["mbo","Tách từng lệnh (MBO)",true,"b",{mn:1,on:p=>p.edge,tt:"Mỗi lệnh trong mức giá là một đoạn riêng trong thanh, lệnh lớn nằm sát mép phải."}],
@@ -405,7 +405,7 @@ IND.ict22={
 };
 
 /* ===== Cross-Asset ETF Options Liquidity Map =====
-   Projects QQQ -> NAS100 and GLD -> XAUUSD option-derived levels onto the active cTrader chart.
+   Projects QQQ -> NAS100 and GLD -> XAUUSD option-derived levels onto the active Quantower L1 chart.
    Rendering/data lifecycle lives in cross-asset-map.js; this definition makes it a normal,
    persistent indicator with an eye toggle and the standard settings dialog.
 */

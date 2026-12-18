@@ -418,7 +418,7 @@ function dttBuildSettings(){
   </div>
   <div class="dtt-toggles">${check("profSessions","Profile cho cả khung phiên tổng (Asia / London / New York)",o.profSessions)}</div>
   <div class="dtt-groups">${["asia","london","ny"].map(g=>`<section><h3>Profile · ${g==="ny"?"New York":g==="asia"?"Asia":"London"}</h3>${DTT_MODEL_DEFS.filter(m=>m.group===g).map(m=>check("prof:"+m.id,m.name,o.profModels[m.id])).join("")}</section>`).join("")}</div>
-  <p class="msg dtt-note">Thời gian model được diễn giải theo timezone đã chọn; các mốc trong tài liệu được trích xuất từ PDF và một số weekly/yearly là xấp xỉ. Trên chart lớn hơn M1, Root Candle là cây nến chart chứa phút mục tiêu. Yearly chỉ vẽ trên D1. Tick Size tự động dùng 10^-digits nếu cTrader chưa cung cấp min tick riêng.</p>`;
+  <p class="msg dtt-note">Thời gian model được diễn giải theo timezone đã chọn; các mốc trong tài liệu được trích xuất từ PDF và một số weekly/yearly là xấp xỉ. Trên chart lớn hơn M1, Root Candle là cây nến chart chứa phút mục tiêu. Yearly chỉ vẽ trên D1. Tick Size tự động dùng 10^-digits nếu Quantower L1 chưa cung cấp min tick riêng.</p>`;
 }
 function dttSetValue(key,value){
   const o=DTT.options;

@@ -1,4 +1,4 @@
-/* QuantLab Market Statistics — cTrader M1 history, RTH/ETH, hierarchical volatility & empirical forecast. */
+/* QuantLab Market Statistics — Quantower L1 M1 history, RTH/ETH, hierarchical volatility & empirical forecast. */
 (function(){
   "use strict";
   const DB_NAME="quantlab_market_statistics_v1",DB_VER=2,DAY=86400000,MIN=60000,CHUNK_DAYS=28,MIN_DATE=Date.UTC(2000,0,1),ROW_STRIDE=5;
@@ -49,7 +49,7 @@
     await brokerConnectPromise;
   }
   function decodeTB(tb){
-    // cTrader trendbar timestamps are UTC minutes; OHLC is scaled by 1e5.
+    // Quantower L1 trendbar timestamps are UTC minutes; OHLC is scaled by 1e5.
     // Volume is deliberately ignored: this module measures price range only.
     const t=Number(tb?.utcTimestampInMinutes)*MIN,lo=Number(tb?.low);
     if(!Number.isFinite(t)||!Number.isFinite(lo))return null;
@@ -62,7 +62,7 @@
     const r=await ctHist(2137,{ctidTraderAccountId:CT.acc,symbolId:+symbolId,period:1,fromTimestamp:Math.floor(from),toTimestamp:Math.floor(to-1)},"bar");
     const got=(r.trendbar||[]).map(decodeTB).filter(x=>x&&x[0]>=from&&x[0]<to).sort((a,b)=>a[0]-b[0]);
     if(!r.hasMore)return got;
-    if(to-from<=2*MIN)throw new Error("cTrader báo còn dữ liệu nhưng cửa sổ chỉ còn 1–2 phút. Đã dừng để không tạo bộ dữ liệu thiếu.");
+    if(to-from<=2*MIN)throw new Error("Quantower L1 báo còn dữ liệu nhưng cửa sổ chỉ còn 1–2 phút. Đã dừng để không tạo bộ dữ liệu thiếu.");
     let mid=Math.floor(((from+to)/2)/MIN)*MIN;if(mid<=from)mid=from+MIN;if(mid>=to)mid=to-MIN;
     const [a,b]=await Promise.all([fetchRange(symbolId,from,mid,depth+1),fetchRange(symbolId,mid,to,depth+1)]);
     return a.concat(b);
@@ -115,8 +115,8 @@
     if(S.busy)return;S.cancel=false;S.busy=true;
     const btn=$m("msLoad"),stop=$m("msStop");if(btn)btn.disabled=true;if(stop)stop.hidden=false;
     try{
-      setStatus("Đang kiểm tra kết nối cTrader…");await ensureBroker();
-      const sym=selectedSymbol()||fillSymbols()?.[0];if(!sym)throw new Error("Broker không có mã NQ / NAS100. Kiểm tra symbol trong tài khoản cTrader.");S.symbol=sym;
+      setStatus("Đang kiểm tra kết nối Quantower L1…");await ensureBroker();
+      const sym=selectedSymbol()||fillSymbols()?.[0];if(!sym)throw new Error("Broker không có mã NQ / NAS100. Kiểm tra symbol trong tài khoản Quantower L1.");S.symbol=sym;
       if(!window.indexedDB)throw new Error("Cần IndexedDB để lưu bộ lịch sử M1 dung lượng lớn. Hãy mở website trên trình duyệt không ở chế độ riêng tư.");
       setStatus("Đang kiểm tra lịch sử M1 đã lưu để tiếp tục tải…");
       const cached=await getChunks(sym.symbolId),oldMeta=await getMeta(sym.symbolId);
@@ -130,7 +130,7 @@
       const cachedForScan=cacheNow;
       const priorMeta=metaNow||oldMeta;
       let scanned=0,emptyRun=0,had=cachedForScan.length>0,windows=+priorMeta?.windows||0,minTs=priorMeta?.minTs??cursor,maxTs=priorMeta?.maxTs??0;
-      const meta={...(priorMeta||{}),symbolId:+sym.symbolId,symbolName:sym.symbolName,source:priorMeta?.source?.startsWith("QuantLab Chart")?"QuantLab Chart M1 + cTrader historical M1 · OHLC only":(priorMeta?.source||"cTrader Open API · OHLC only"),timeframe:"M1",mode:"downloading",totalBars:total,minTs:had?minTs:null,maxTs:had?maxTs:null,updated:Date.now(),windows};await putMeta(meta);
+      const meta={...(priorMeta||{}),symbolId:+sym.symbolId,symbolName:sym.symbolName,source:priorMeta?.source?.startsWith("QuantLab Chart")?"QuantLab Chart M1 + Quantower L1 collected chart M1 · OHLC only":(priorMeta?.source||"Quantower L1 collected chart M1 · OHLC only"),timeframe:"M1",mode:"downloading",totalBars:total,minTs:had?minTs:null,maxTs:had?maxTs:null,updated:Date.now(),windows};await putMeta(meta);
       const chunkMs=CHUNK_DAYS*DAY;
       while(cursor>MIN_DATE&&!S.cancel&&windows<500){
         const from=Math.max(MIN_DATE,cursor-chunkMs),to=cursor;
@@ -139,7 +139,7 @@
         windows++;scanned+=to-from;
         if(bars.length){
           const values=toFlat(bars),key=`${sym.symbolId}|${from}`;
-          await putChunk({key,symbolId:+sym.symbolId,symbolName:sym.symbolName,from,to,count:bars.length,stride:ROW_STRIDE,source:"ctrader-m1",values});
+          await putChunk({key,symbolId:+sym.symbolId,symbolName:sym.symbolName,from,to,count:bars.length,stride:ROW_STRIDE,source:"Quantower L1-m1",values});
           total+=bars.length;had=true;emptyRun=0;minTs=Math.min(minTs,bars[0][0]);maxTs=Math.max(maxTs,bars[bars.length-1][0]);
           meta.totalBars=total;meta.minTs=minTs;meta.maxTs=maxTs;meta.windows=windows;meta.updated=Date.now();await putMeta(meta);
         }else emptyRun+=to-from;
@@ -251,7 +251,7 @@
   }
   function render(){
     const r=S.result;
-    if(!r||!r.sessions.length){$m("msOverview").innerHTML="";$m("msForecast").innerHTML="";$m("msDetail").innerHTML='<div class="ms-empty">Chưa có dữ liệu thống kê. Kết nối cTrader, chọn NAS100/NQ và bấm “Tải toàn bộ M1”.</div>';$m("msWeekday").innerHTML="";return;}
+    if(!r||!r.sessions.length){$m("msOverview").innerHTML="";$m("msForecast").innerHTML="";$m("msDetail").innerHTML='<div class="ms-empty">Chưa có dữ liệu thống kê. Kết nối Quantower L1, chọn NAS100/NQ và bấm “Tải toàn bộ M1”.</div>';$m("msWeekday").innerHTML="";return;}
     $m("msOverview").innerHTML=renderOverview();$m("msForecast").innerHTML=renderForecast();$m("msWeekday").innerHTML=renderWeekday();$m("msDetail").innerHTML=renderDetail();updateFilters();
   }
   function setMode(mode){S.mode=mode==="ETH"?"ETH":"RTH";const s=selectedSymbol();if(s)analyzeCache(s.symbolId).catch(e=>setStatus(e.message,"bad"));}
@@ -262,7 +262,7 @@
     const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n"),blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`QuantLab_${S.symbol?.symbolName||"NQ"}_${S.mode}_daily_stats.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function refreshCache(){
-    try{const s=selectedSymbol();if(!s){setStatus("Không có symbol NQ/NAS100 trong danh sách broker. Kết nối cTrader trước.","warn");return;}
+    try{const s=selectedSymbol();if(!s){setStatus("Không có symbol NQ/NAS100 trong danh sách broker. Kết nối Quantower L1 trước.","warn");return;}
       const meta=await getMeta(s.symbolId);S.meta=meta;S.symbol=s;S.cacheKey=+s.symbolId;
       if(meta){setStatus(`${meta.symbolName}: cache ${meta.totalBars?.toLocaleString("vi-VN")} nến M1 · ${meta.mode==="complete"?"đã tải hết phần broker cung cấp":meta.source?.startsWith("QuantLab Chart")?"đã nhập từ Chart; có thể tải thêm lịch sử cũ hơn":meta.mode==="partial"?"bản tải một phần":"đang tải"}.`,"ok");await analyzeCache(s.symbolId);}
       else {setStatus(`Đã nhận diện ${s.symbolName}; chưa có cache lịch sử M1.`,"info");render();}
@@ -290,7 +290,7 @@
   }
   async function onOpen(){
     try{if(!CT.ready)await ensureBroker();}catch(e){/* vẫn cho xem cấu hình khi chưa kết nối */}
-    const L=fillSymbols();if(!L.length){setStatus("Chưa thấy danh sách mã. Vào Kết nối cTrader trước.","warn");render();return;}
+    const L=fillSymbols();if(!L.length){setStatus("Chưa thấy danh sách mã. Vào Kết nối Quantower L1 trước.","warn");render();return;}
     const s=selectedSymbol();if(s)await refreshCache();
   }
   bind();window.MarketStatistics={onOpen,downloadAll,analyzeCache,chartM1Rows,decodeTrendbar:decodeTB,get state(){return S;}};

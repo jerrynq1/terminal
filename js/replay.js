@@ -143,7 +143,7 @@ function rpExit(){
   rpReset();
   if(was){
     CT.quoteDirty=true;CT.barDirty=true;rebuild(false);try{chart.timeScale().scrollToRealTime()}catch{}
-    status(m1.length+" nến M1 · cTrader","ok");catchUp();            // bù các nến mới đóng trong lúc replay
+    status(m1.length+" nến M1 · Quantower L1","ok");catchUp();            // bù các nến mới đóng trong lúc replay
   }
 }
 /* Tải lùi M1 tới khi mảng m1 phủ tới thời điểm target (giờ server); dùng chung biến m1Old/m1Span với fillLeft() của chart.js */

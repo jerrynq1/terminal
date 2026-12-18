@@ -1,5 +1,5 @@
 /* ================= MÚI GIỜ =================
-   cTrader trả thời gian UTC. App quy mọi nến về "giờ server kiểu New York close" (UTC+2 mùa đông / UTC+3 mùa hè Mỹ, giống đa số broker MT5),
+   Quantower L1 trả thời gian UTC. App quy mọi nến về "giờ server kiểu New York close" (UTC+2 mùa đông / UTC+3 mùa hè Mỹ, giống đa số broker MT5),
    nên nến D1/W1 vẫn cắt đúng 17:00 New York. Trục thời gian và đồng hồ lại quy đổi sang múi giờ người dùng chọn bằng Intl (tên IANA),
    tự đổi theo giờ mùa (DST) của từng nước. */
 const p2=n=>String(n).padStart(2,"0");
@@ -16,7 +16,7 @@ function tzOff(z,ms){
   if(++OCN>4000){for(const x in OC)delete OC[x];OCN=0}
   return OC[k]=v;
 }
-/* Lịch giờ server cố định theo giờ mùa Mỹ (không cần dò). SRVH = [{from: giờ server, off: giây lệch UTC}]; cTrader trả UTC nên chỉ cần u2s() / s2u(). */
+/* Lịch giờ server cố định theo giờ mùa Mỹ (không cần dò). SRVH = [{from: giờ server, off: giây lệch UTC}]; Quantower L1 trả UTC nên chỉ cần u2s() / s2u(). */
 (function(){
   const nthSun=(y,m,n)=>{const k=(7-new Date(Date.UTC(y,m,1)).getUTCDay())%7;return Date.UTC(y,m,1+k+7*(n-1))/1000};
   SRVH=[{from:0,off:7200}];
@@ -57,7 +57,7 @@ function tzList(){
 }
 function srvHint(){
   const e=$("srvHint");if(!e)return;
-  e.textContent="Giờ server: cTrader trả UTC, app quy đổi kiểu New York close ("+lbl(srvCur())+" hiện tại), tự đổi theo giờ mùa Mỹ.";
+  e.textContent="Giờ server: Quantower L1 trả UTC, app quy đổi kiểu New York close ("+lbl(srvCur())+" hiện tại), tự đổi theo giờ mùa Mỹ.";
 }
 function openTz(){
   $("tzp").innerHTML=`<input id="tzq" type="search" placeholder="Tìm múi giờ (vd: Tokyo, London, New York)" aria-label="Tìm múi giờ" autocomplete="off"><div id="tzl"></div>
